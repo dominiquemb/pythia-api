@@ -768,6 +768,7 @@ app.post("/api/query", async (req, res) => {
     progressedEventIds,
     progressedTimezones,
     houseSystem = "P",
+    imageData,
   } = req.body;
 
   let conn;
@@ -938,10 +939,14 @@ app.post("/api/query", async (req, res) => {
     `;
 
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${apiKey}`;
+    const parts = [{ text: prompt }];
+    if (imageData?.data && imageData?.mimeType) {
+      parts.push({ inlineData: { mimeType: imageData.mimeType, data: imageData.data } });
+    }
     const geminiResponse = await axios.post(
       apiUrl,
       {
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts }],
       },
       { headers: { "Content-Type": "application/json" } }
     );
@@ -1095,6 +1100,7 @@ app.post("/api/chat", async (req, res) => {
     progressedEventIds,
     progressedTimezones,
     houseSystem = "P",
+    imageData,
   } = req.body;
 
   try {
@@ -1298,12 +1304,13 @@ app.post("/api/chat", async (req, res) => {
 
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${process.env.GEMINI_API_KEY}`;
 
+    const parts = [{ text: systemPrompt }];
+    if (imageData?.data && imageData?.mimeType) {
+      parts.push({ inlineData: { mimeType: imageData.mimeType, data: imageData.data } });
+    }
+
     const geminiResponse = await axios.post(apiUrl, {
-      contents: [
-        {
-          parts: [{ text: systemPrompt }],
-        },
-      ],
+      contents: [{ parts }],
       generationConfig: {
         temperature: 0.7,
         maxOutputTokens: 8000,
