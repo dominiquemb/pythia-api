@@ -769,7 +769,10 @@ app.post("/api/query", async (req, res) => {
     progressedTimezones,
     houseSystem = "P",
     imageData,
+    files,
   } = req.body;
+
+  const attachedFiles = files?.length ? files : (imageData?.data && imageData?.mimeType ? [imageData] : []);
 
   let conn;
 
@@ -940,8 +943,10 @@ app.post("/api/query", async (req, res) => {
 
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${apiKey}`;
     const parts = [{ text: prompt }];
-    if (imageData?.data && imageData?.mimeType) {
-      parts.push({ inlineData: { mimeType: imageData.mimeType, data: imageData.data } });
+    for (const f of attachedFiles) {
+      if (f?.data && f?.mimeType) {
+        parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
+      }
     }
     const geminiResponse = await axios.post(
       apiUrl,
@@ -1101,7 +1106,10 @@ app.post("/api/chat", async (req, res) => {
     progressedTimezones,
     houseSystem = "P",
     imageData,
+    files,
   } = req.body;
+
+  const attachedFiles = files?.length ? files : (imageData?.data && imageData?.mimeType ? [imageData] : []);
 
   try {
     // === 1. AUTHENTICATION ===
@@ -1305,8 +1313,10 @@ app.post("/api/chat", async (req, res) => {
     const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${process.env.GEMINI_API_KEY}`;
 
     const parts = [{ text: systemPrompt }];
-    if (imageData?.data && imageData?.mimeType) {
-      parts.push({ inlineData: { mimeType: imageData.mimeType, data: imageData.data } });
+    for (const f of attachedFiles) {
+      if (f?.data && f?.mimeType) {
+        parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
+      }
     }
 
     const geminiResponse = await axios.post(apiUrl, {
