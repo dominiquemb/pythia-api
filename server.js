@@ -1431,8 +1431,14 @@ app.get("/api/chat/:userId/conversation/:conversationId", async (req, res) => {
   let conn;
   const { authorization } = req.headers;
   const { userId, conversationId } = req.params;
-  const limit = parseInt(req.query.limit) || 50;
-  const offset = parseInt(req.query.offset) || 0;
+  const requestedLimit = parseInt(req.query.limit, 10);
+  const requestedOffset = parseInt(req.query.offset, 10);
+  const limit = Number.isInteger(requestedLimit) && requestedLimit > 0
+    ? Math.min(requestedLimit, 100)
+    : 50;
+  const offset = Number.isInteger(requestedOffset) && requestedOffset >= 0
+    ? requestedOffset
+    : 0;
 
   try {
     if (!authorization) {
@@ -1501,7 +1507,13 @@ app.get("/api/chat/:userId/conversation/:conversationId", async (req, res) => {
     res.json({
       conversationId: normalizedConversationId,
       messages: formattedMessages,
-      total
+      total,
+      limit,
+      offset,
+      hasMore: offset + formattedMessages.length < total,
+      nextOffset: offset + formattedMessages.length < total
+        ? offset + formattedMessages.length
+        : null
     });
   } catch (err) {
     console.error("Get conversation chat history error:", err.message);
