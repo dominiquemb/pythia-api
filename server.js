@@ -322,6 +322,88 @@ async function calculateChart(
   return chartData;
 }
 
+const TRANSIT_RANGE_PLANETS = {
+  Su: null, Mo: null, Me: null, Ve: null, Ma: null,
+  Ju: null, Sa: null, Ur: null, Ne: null, Pl: null, NN: null, Ch: null,
+};
+const SIGN_ABBR = ["Ari","Tau","Gem","Can","Leo","Vir","Lib","Sco","Sag","Cap","Aqu","Pis"];
+
+/**
+ * Lazy-initialize planet IDs once sweph is available.
+ */
+function getTransitPlanets() {
+  return {
+    Su: sweph.SE_SUN, Mo: sweph.SE_MOON, Me: sweph.SE_MERCURY,
+    Ve: sweph.SE_VENUS, Ma: sweph.SE_MARS, Ju: sweph.SE_JUPITER,
+    Sa: sweph.SE_SATURN, Ur: sweph.SE_URANUS, Ne: sweph.SE_NEPTUNE,
+    Pl: sweph.SE_PLUTO, NN: sweph.SE_TRUE_NODE, Ch: sweph.SE_CHIRON,
+  };
+}
+
+/**
+ * Calculates planetary positions for a slice of a date range (at noon UT).
+ * Returns a compact table string suitable for AI context.
+ * Supports pagination via offset/limit so very long ranges can be fetched in chunks.
+ *
+ * @param {string} startISO - Range start date (e.g. "2026-01-01")
+ * @param {string} endISO - Range end date (e.g. "2030-12-31")
+ * @param {number} [offset=0] - Number of days to skip from the start
+ * @param {number} [limit=null] - Max days to return (null = all remaining)
+ * @returns {{ table: string, totalDays: number, returnedDays: number, hasMore: boolean }}
+ */
+function calculateTransitRange(startISO, endISO, offset = 0, limit = null) {
+  sweph.swe_set_ephe_path(__dirname + "/ephe");
+
+  const planets = getTransitPlanets();
+
+  const start = DateTime.fromISO(startISO, { zone: "utc" }).startOf("day");
+  const end = DateTime.fromISO(endISO, { zone: "utc" }).startOf("day");
+
+  if (!start.isValid || !end.isValid) {
+    throw new Error("Invalid transit range dates");
+  }
+  if (end < start) {
+    throw new Error("End date must be on or after start date");
+  }
+
+  const totalDays = Math.round(end.diff(start, "days").days) + 1;
+  const safeOffset = Math.max(0, Math.min(offset, totalDays));
+  const remaining = totalDays - safeOffset;
+  const daysToReturn = limit !== null ? Math.min(limit, remaining) : remaining;
+
+  const header = `Date | ${Object.keys(planets).join(" | ")}`;
+  const rows = [header];
+
+  for (let i = 0; i < daysToReturn; i++) {
+    const date = start.plus({ days: safeOffset + i });
+    const jd = sweph.swe_julday(date.year, date.month, date.day, 12.0, sweph.SE_GREG_CAL);
+
+    const cols = [date.toFormat("yyyy-MM-dd")];
+    for (const [, id] of Object.entries(planets)) {
+      const result = sweph.swe_calc_ut(jd, id, sweph.SEFLG_SPEED | sweph.SEFLG_JPLEPH);
+      if (result.error) {
+        cols.push("?");
+        continue;
+      }
+      const signIdx = Math.floor(result.longitude / 30);
+      const deg = (result.longitude % 30).toFixed(1);
+      const retro = result.speed < 0 ? "R" : "";
+      cols.push(`${deg}°${SIGN_ABBR[signIdx]}${retro}`);
+    }
+    rows.push(cols.join(" | "));
+  }
+
+  sweph.swe_close();
+
+  return {
+    table: rows.join("\n"),
+    totalDays,
+    returnedDays: daysToReturn,
+    offset: safeOffset,
+    hasMore: safeOffset + daysToReturn < totalDays,
+  };
+}
+
 async function recalculateAllChartsOnStartup() {
   console.log("🚀 Starting recalculation of all saved astro charts...");
   let conn;
@@ -1036,7 +1118,39 @@ app.post("/api/ephemeris", async (req, res) => {
   }
 });
 
-// 7. Chat endpoints
+// 7. Transit range endpoint - Get paginated planet positions for a date range
+app.post("/api/transit-range", async (req, res) => {
+  const { authorization } = req.headers;
+  const { userId, start, end, offset = 0, limit = null } = req.body;
+
+  try {
+    if (!authorization) {
+      return res.status(400).json({ error: "Missing JWT token in Authorization header." });
+    }
+
+    const verified = await supabase.auth.getUser(authorization);
+    if (!verified?.data?.user) {
+      return res.status(400).json({ error: "Invalid JWT token" });
+    }
+
+    if (verified.data.user.id !== userId) {
+      return res.status(403).json({ error: "Forbidden: You can only request your own data." });
+    }
+
+    if (!start || !end) {
+      return res.status(400).json({ error: "start and end dates are required" });
+    }
+
+    const result = calculateTransitRange(start, end, Number(offset) || 0, limit ? Number(limit) : null);
+    res.json(result);
+
+  } catch (err) {
+    console.error("Transit range endpoint error:", err.message);
+    res.status(500).json({ error: err.message || "Internal server error" });
+  }
+});
+
+// 8. Chat endpoints
 
 const buildConversationTitle = (message) => {
   if (!message || typeof message !== "string") return "New Chat";
@@ -1101,6 +1215,7 @@ app.post("/api/chat", async (req, res) => {
     chatHistoryContext,
     saveToHistory = true,
     transitTimestamp,
+    transitRange,
     progressed,
     progressedEventIds,
     progressedTimezones,
@@ -1249,7 +1364,20 @@ app.post("/api/chat", async (req, res) => {
 
     // Handle transits if requested
     let transitContext = "";
-    if (transitTimestamp) {
+    if (transitRange?.start && transitRange?.end) {
+      try {
+        const rangeOffset = Number(transitRange.offset) || 0;
+        const rangeLimit = transitRange.limit ? Number(transitRange.limit) : null;
+        console.log(`Calculating transit range: ${transitRange.start} to ${transitRange.end} (offset=${rangeOffset}, limit=${rangeLimit ?? "all"})`);
+        const result = calculateTransitRange(transitRange.start, transitRange.end, rangeOffset, rangeLimit);
+        const paginationNote = result.hasMore
+          ? ` [showing days ${rangeOffset + 1}–${rangeOffset + result.returnedDays} of ${result.totalDays}]`
+          : ` [${result.totalDays} day${result.totalDays !== 1 ? "s" : ""}]`;
+        transitContext = `\n\n**Transit Positions (${transitRange.start} to ${transitRange.end}, noon UT${paginationNote}):**\n\`\`\`\n${result.table}\n\`\`\``;
+      } catch (e) {
+        console.error("Error processing transit range:", e.message);
+      }
+    } else if (transitTimestamp) {
       try {
         const transitDate = DateTime.fromISO(transitTimestamp, {
           setZone: true,
@@ -1354,6 +1482,7 @@ app.post("/api/chat", async (req, res) => {
 
       const metadata = {
         transitTimestamp,
+        transitRange,
         progressed,
         progressedEventIds,
         progressedTimezones,
