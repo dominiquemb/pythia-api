@@ -38,6 +38,34 @@ const pool = mariadb.createPool({
 
 // --- Helper Functions ---
 
+function normalizeAttachedFiles({ files, imageData } = {}) {
+  const candidates =
+    Array.isArray(files) && files.length
+      ? files
+      : imageData?.data && imageData?.mimeType
+        ? [imageData]
+        : [];
+
+  return candidates
+    .map((file) => ({
+      mimeType: file?.mimeType || file?.mime_type,
+      data: file?.data,
+    }))
+    .filter(
+      (file) =>
+        typeof file.mimeType === "string" &&
+        typeof file.data === "string" &&
+        file.mimeType.trim() &&
+        file.data.trim()
+    );
+}
+
+function getMessageTextForModel(message, attachedFiles) {
+  const trimmedMessage = typeof message === "string" ? message.trim() : "";
+  if (trimmedMessage) return trimmedMessage;
+  return attachedFiles.length ? "Please analyze the attached image." : "";
+}
+
 // A helper function to log key chart placements in a readable format
 function logChartSummary(chart, title = "Chart Summary") {
   if (!chart) {
@@ -845,6 +873,7 @@ app.post("/api/query", async (req, res) => {
     userId,
     chartData,
     userQuestion,
+    userMessage,
     transitTimestamp,
     progressed,
     progressedEventIds,
@@ -854,7 +883,12 @@ app.post("/api/query", async (req, res) => {
     files,
   } = req.body;
 
-  const attachedFiles = files?.length ? files : (imageData?.data && imageData?.mimeType ? [imageData] : []);
+  const attachedFiles = normalizeAttachedFiles({ files, imageData });
+  const requestQuestion =
+    typeof userQuestion === "string" && userQuestion.trim()
+      ? userQuestion
+      : userMessage;
+  const modelQuestion = getMessageTextForModel(requestQuestion, attachedFiles);
 
   let conn;
 
@@ -879,16 +913,16 @@ app.post("/api/query", async (req, res) => {
     }
 
     const apiKey = process.env.GEMINI_API_KEY;
-    console.log(`User ${userId} made a query: ${userQuestion}`);
+    console.log(`User ${userId} made a query: ${modelQuestion}`);
 
     if (!apiKey) {
       return res
         .status(500)
         .json({ error: "GEMINI_API_KEY not found on the server." });
     }
-    if (!userId || !chartData || !userQuestion) {
+    if (!userId || !chartData || !modelQuestion) {
       return res.status(400).json({
-        error: "Missing userId, chartData, or userQuestion in the request.",
+        error: "Missing userId, chartData, or userQuestion/files in the request.",
       });
     }
 
@@ -1019,7 +1053,7 @@ app.post("/api/query", async (req, res) => {
       ---
       ${additionalContext}
       **User's Question:**
-      ${userQuestion}
+      ${modelQuestion}
       **Your Interpretation:**
     `;
 
@@ -1027,7 +1061,7 @@ app.post("/api/query", async (req, res) => {
     const parts = [{ text: prompt }];
     for (const f of attachedFiles) {
       if (f?.data && f?.mimeType) {
-        parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
+        parts.push({ inline_data: { mime_type: f.mimeType, data: f.data } });
       }
     }
     const geminiResponse = await axios.post(
@@ -1224,7 +1258,8 @@ app.post("/api/chat", async (req, res) => {
     files,
   } = req.body;
 
-  const attachedFiles = files?.length ? files : (imageData?.data && imageData?.mimeType ? [imageData] : []);
+  const attachedFiles = normalizeAttachedFiles({ files, imageData });
+  const modelQuestion = getMessageTextForModel(userMessage, attachedFiles);
 
   try {
     // === 1. AUTHENTICATION ===
@@ -1251,8 +1286,8 @@ app.post("/api/chat", async (req, res) => {
     }
 
     // === 2. VALIDATION ===
-    if (!userMessage || !userMessage.trim()) {
-      return res.status(400).json({ error: "userMessage is required" });
+    if (!modelQuestion) {
+      return res.status(400).json({ error: "userMessage or files are required" });
     }
 
     // === 3. RATE LIMITING ===
@@ -1296,7 +1331,7 @@ app.post("/api/chat", async (req, res) => {
       targetConversationId = await resolveConversationId(conn, {
         userId,
         conversationId: targetConversationId,
-        userMessage,
+        userMessage: modelQuestion,
         createIfMissing: false,
       });
     }
@@ -1413,7 +1448,7 @@ app.post("/api/chat", async (req, res) => {
     const modelUserMessage =
       typeof finalUserMessage === "string" && finalUserMessage.trim()
         ? finalUserMessage
-        : userMessage;
+        : modelQuestion;
 
     // === 6. CALL GEMINI API ===
     const systemPrompt = parsedChartData.length > 0
@@ -1443,7 +1478,7 @@ app.post("/api/chat", async (req, res) => {
     const parts = [{ text: systemPrompt }];
     for (const f of attachedFiles) {
       if (f?.data && f?.mimeType) {
-        parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
+        parts.push({ inline_data: { mime_type: f.mimeType, data: f.data } });
       }
     }
 
@@ -1467,7 +1502,7 @@ app.post("/api/chat", async (req, res) => {
       targetConversationId = await resolveConversationId(conn, {
         userId,
         conversationId,
-        userMessage,
+        userMessage: modelQuestion,
         createIfMissing: true,
       });
     }
@@ -1492,7 +1527,7 @@ app.post("/api/chat", async (req, res) => {
       const insertResult = await conn.query(insertQuery, [
         userId,
         targetConversationId,
-        userMessage,
+        modelQuestion,
         text,
         JSON.stringify(eventIdsUsed),
         JSON.stringify(metadata),
