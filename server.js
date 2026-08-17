@@ -3,6 +3,8 @@ const express = require("express");
 const cors = require("cors");
 const fetch = require("node-fetch"); // Use node-fetch for making requests in Node.js
 const axios = require("axios");
+const fs = require("fs");
+const path = require("path");
 const mariadb = require("mariadb"); // Import the MariaDB package
 const sweph = require("swisseph"); // Import Swiss Ephemeris for astrological calculations
 const { DateTime } = require("luxon");
@@ -64,6 +66,148 @@ function getMessageTextForModel(message, attachedFiles) {
   const trimmedMessage = typeof message === "string" ? message.trim() : "";
   if (trimmedMessage) return trimmedMessage;
   return attachedFiles.length ? "Please analyze the attached image." : "";
+}
+
+function readJsonSecret(filename, fieldNames) {
+  try {
+    const filePath = path.join(__dirname, filename);
+    if (!fs.existsSync(filePath)) return "";
+    const data = JSON.parse(fs.readFileSync(filePath, "utf8"));
+    for (const fieldName of fieldNames) {
+      if (typeof data?.[fieldName] === "string" && data[fieldName].trim()) {
+        return data[fieldName].trim();
+      }
+    }
+  } catch (err) {
+    console.warn(`Unable to read ${filename}:`, err.message);
+  }
+  return "";
+}
+
+function getOpenAiApiKey() {
+  return (
+    process.env.OPENAI_API_KEY ||
+    readJsonSecret("openai-key.json", ["apiKey", "api_key", "key", "OPENAI_API_KEY"])
+  );
+}
+
+function isGeminiLocationUnsupportedError(err) {
+  const upstreamError = err?.response?.data?.error;
+  const message =
+    typeof upstreamError?.message === "string"
+      ? upstreamError.message
+      : typeof err?.message === "string"
+        ? err.message
+        : "";
+
+  return (
+    upstreamError?.status === "FAILED_PRECONDITION" &&
+    message.includes("User location is not supported for the API use")
+  );
+}
+
+function extractOpenAiResponseText(data) {
+  if (typeof data?.output_text === "string" && data.output_text.trim()) {
+    return data.output_text.trim();
+  }
+
+  const textParts = [];
+  for (const item of data?.output || []) {
+    for (const content of item?.content || []) {
+      if (typeof content?.text === "string" && content.text.trim()) {
+        textParts.push(content.text);
+      }
+    }
+  }
+
+  return textParts.join("\n").trim();
+}
+
+async function generateGeminiResponse({ apiKey, prompt, attachedFiles, generationConfig }) {
+  const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${apiKey}`;
+  const parts = [{ text: prompt }];
+  for (const f of attachedFiles) {
+    parts.push({ inline_data: { mime_type: f.mimeType, data: f.data } });
+  }
+
+  const requestBody = {
+    contents: [{ parts }],
+    ...(generationConfig ? { generationConfig } : {}),
+  };
+
+  const geminiResponse = await axios.post(apiUrl, requestBody, {
+    headers: { "Content-Type": "application/json" },
+  });
+
+  return geminiResponse.data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+}
+
+async function generateOpenAiResponse({ prompt, attachedFiles, maxOutputTokens = 8000 }) {
+  const apiKey = getOpenAiApiKey();
+  if (!apiKey) {
+    throw new Error(
+      "Gemini rejected the request because of API location restrictions, and no OpenAI fallback key is configured."
+    );
+  }
+
+  const content = [{ type: "input_text", text: prompt }];
+  for (const f of attachedFiles) {
+    content.push({
+      type: "input_image",
+      image_url: `data:${f.mimeType};base64,${f.data}`,
+    });
+  }
+
+  const openAiResponse = await axios.post(
+    "https://api.openai.com/v1/responses",
+    {
+      model: process.env.OPENAI_MODEL || "gpt-5",
+      input: [{ role: "user", content }],
+      max_output_tokens: maxOutputTokens,
+    },
+    {
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+    }
+  );
+
+  return extractOpenAiResponseText(openAiResponse.data);
+}
+
+async function generateAiResponse({
+  prompt,
+  attachedFiles,
+  geminiApiKey,
+  generationConfig,
+  maxOutputTokens = 8000,
+}) {
+  if (!geminiApiKey) {
+    const text = await generateOpenAiResponse({ prompt, attachedFiles, maxOutputTokens });
+    if (!text) throw new Error("The response from the OpenAI fallback was empty or malformed.");
+    return text;
+  }
+
+  try {
+    const text = await generateGeminiResponse({
+      apiKey: geminiApiKey,
+      prompt,
+      attachedFiles,
+      generationConfig,
+    });
+    if (!text) throw new Error("The response from the AI was empty or malformed.");
+    return text;
+  } catch (err) {
+    if (!isGeminiLocationUnsupportedError(err)) {
+      throw err;
+    }
+
+    console.warn("Gemini location restriction encountered; retrying with OpenAI fallback.");
+    const text = await generateOpenAiResponse({ prompt, attachedFiles, maxOutputTokens });
+    if (!text) throw new Error("The response from the OpenAI fallback was empty or malformed.");
+    return text;
+  }
 }
 
 // A helper function to log key chart placements in a readable format
@@ -915,10 +1059,10 @@ app.post("/api/query", async (req, res) => {
     const apiKey = process.env.GEMINI_API_KEY;
     console.log(`User ${userId} made a query: ${modelQuestion}`);
 
-    if (!apiKey) {
+    if (!apiKey && !getOpenAiApiKey()) {
       return res
         .status(500)
-        .json({ error: "GEMINI_API_KEY not found on the server." });
+        .json({ error: "No AI provider key found on the server." });
     }
     if (!userId || !chartData || !modelQuestion) {
       return res.status(400).json({
@@ -1057,23 +1201,11 @@ app.post("/api/query", async (req, res) => {
       **Your Interpretation:**
     `;
 
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${apiKey}`;
-    const parts = [{ text: prompt }];
-    for (const f of attachedFiles) {
-      if (f?.data && f?.mimeType) {
-        parts.push({ inline_data: { mime_type: f.mimeType, data: f.data } });
-      }
-    }
-    const geminiResponse = await axios.post(
-      apiUrl,
-      {
-        contents: [{ parts }],
-      },
-      { headers: { "Content-Type": "application/json" } }
-    );
-
-    const data = geminiResponse.data;
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const text = await generateAiResponse({
+      prompt,
+      attachedFiles,
+      geminiApiKey: apiKey,
+    });
 
     if (!text) {
       if (conn) conn.release();
@@ -1473,24 +1605,16 @@ app.post("/api/chat", async (req, res) => {
       **Your Interpretation:**
     `;
 
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${process.env.GEMINI_API_KEY}`;
-
-    const parts = [{ text: systemPrompt }];
-    for (const f of attachedFiles) {
-      if (f?.data && f?.mimeType) {
-        parts.push({ inline_data: { mime_type: f.mimeType, data: f.data } });
-      }
-    }
-
-    const geminiResponse = await axios.post(apiUrl, {
-      contents: [{ parts }],
+    const text = await generateAiResponse({
+      prompt: systemPrompt,
+      attachedFiles,
+      geminiApiKey: process.env.GEMINI_API_KEY,
       generationConfig: {
         temperature: 0.7,
         maxOutputTokens: 8000,
       },
+      maxOutputTokens: 8000,
     });
-
-    const text = geminiResponse?.data?.candidates?.[0]?.content?.parts?.[0]?.text;
 
     if (!text) {
       throw new Error("No response from Gemini API");
