@@ -8,9 +8,33 @@ const sweph = require("swisseph"); // Import Swiss Ephemeris for astrological ca
 const { DateTime } = require("luxon");
 const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
+const path = require("path");
+const { GoogleAuth } = require("google-auth-library");
 
 const supabaseUrl = "https://dldezknthsmgskwvhqtk.supabase.co";
 const supabase = createClient(supabaseUrl, process.env.SUPABASE_SECRET_KEY);
+
+// Vertex AI (Gemini) — used instead of the key-based Generative Language API
+// because that API rejects requests from datacenter/hosting-provider IPs with
+// "User location is not supported for the API use." Vertex AI uses per-project
+// service-account auth instead and isn't subject to that consumer IP gate.
+const VERTEX_PROJECT_ID = process.env.VERTEX_PROJECT_ID || "frontify-poc-1";
+const VERTEX_LOCATION = process.env.VERTEX_LOCATION || "us-central1";
+const VERTEX_MODEL = "gemini-2.5-pro";
+const vertexAuth = new GoogleAuth({
+  keyFile: path.join(__dirname, "keys", "service-account-key.json"),
+  scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+});
+let cachedVertexClient = null;
+async function getVertexClient() {
+  if (!cachedVertexClient) {
+    cachedVertexClient = await vertexAuth.getClient();
+  }
+  return cachedVertexClient;
+}
+function getVertexGenerateContentUrl() {
+  return `https://${VERTEX_LOCATION}-aiplatform.googleapis.com/v1/projects/${VERTEX_PROJECT_ID}/locations/${VERTEX_LOCATION}/publishers/google/models/${VERTEX_MODEL}:generateContent`;
+}
 
 // 2. Initialize the Express app
 const app = express();
@@ -675,13 +699,7 @@ app.delete("/api/astro-event/:eventId", async (req, res) => {
     });
   }
 
-  // Security check: ensure the requesting user is the one they're asking for data about
-  if (verified.data.user.id !== userId) {
-    return res.status(403).json({
-      success: false,
-      message: "Forbidden: You can only request your own data.",
-    });
-  }
+  const userId = verified.data.user.id;
   try {
     // --- Validation ---
     if (!eventId || isNaN(parseInt(eventId))) {
@@ -694,9 +712,9 @@ app.delete("/api/astro-event/:eventId", async (req, res) => {
     conn = await pool.getConnection();
     const deleteQuery = `
       DELETE FROM astro_event_data 
-      WHERE event_id = ?;
+      WHERE event_id = ? AND user_id = ?;
     `;
-    const result = await conn.query(deleteQuery, [eventId]);
+    const result = await conn.query(deleteQuery, [eventId, userId]);
 
     // Check if a row was deleted
     if (result.affectedRows === 0) {
@@ -912,14 +930,8 @@ app.post("/api/query", async (req, res) => {
       });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
     console.log(`User ${userId} made a query: ${modelQuestion}`);
 
-    if (!apiKey) {
-      return res
-        .status(500)
-        .json({ error: "GEMINI_API_KEY not found on the server." });
-    }
     if (!userId || !chartData || !modelQuestion) {
       return res.status(400).json({
         error: "Missing userId, chartData, or userQuestion/files in the request.",
@@ -1057,20 +1069,20 @@ app.post("/api/query", async (req, res) => {
       **Your Interpretation:**
     `;
 
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${apiKey}`;
     const parts = [{ text: prompt }];
     for (const f of attachedFiles) {
       if (f?.data && f?.mimeType) {
-        parts.push({ inline_data: { mime_type: f.mimeType, data: f.data } });
+        parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
       }
     }
-    const geminiResponse = await axios.post(
-      apiUrl,
-      {
-        contents: [{ parts }],
+    const vertexClient = await getVertexClient();
+    const geminiResponse = await vertexClient.request({
+      url: getVertexGenerateContentUrl(),
+      method: "POST",
+      data: {
+        contents: [{ role: "user", parts }],
       },
-      { headers: { "Content-Type": "application/json" } }
-    );
+    });
 
     const data = geminiResponse.data;
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -1473,20 +1485,23 @@ app.post("/api/chat", async (req, res) => {
       **Your Interpretation:**
     `;
 
-    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=${process.env.GEMINI_API_KEY}`;
-
     const parts = [{ text: systemPrompt }];
     for (const f of attachedFiles) {
       if (f?.data && f?.mimeType) {
-        parts.push({ inline_data: { mime_type: f.mimeType, data: f.data } });
+        parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
       }
     }
 
-    const geminiResponse = await axios.post(apiUrl, {
-      contents: [{ parts }],
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 8000,
+    const vertexClient = await getVertexClient();
+    const geminiResponse = await vertexClient.request({
+      url: getVertexGenerateContentUrl(),
+      method: "POST",
+      data: {
+        contents: [{ role: "user", parts }],
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 8000,
+        },
       },
     });
 
@@ -2053,6 +2068,54 @@ app.use((err, req, res, next) => {
     });
   }
   return next(err);
+});
+
+// 8b. Account deletion (App Store guideline 5.1.1(v))
+// DELETE /api/account - permanently deletes the signed-in user's data and Supabase account
+app.delete("/api/account", async (req, res) => {
+  const { authorization } = req.headers;
+  if (!authorization) {
+    return res.status(401).json({ error: "Missing JWT token" });
+  }
+  const verified = await supabase.auth.getUser(authorization);
+  const userId = verified?.data?.user?.id;
+  if (!userId) {
+    return res.status(401).json({ error: "Invalid JWT token" });
+  }
+
+  let conn;
+  try {
+    conn = await pool.getConnection();
+    await conn.beginTransaction();
+    const counts = {};
+    for (const table of [
+      "chat_messages",
+      "conversations",
+      "astro_event_data",
+      "user_encryption_keys",
+      "user_query_stats",
+    ]) {
+      const result = await conn.query(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
+      counts[table] = result.affectedRows;
+    }
+
+    const { error: authError } = await supabase.auth.admin.deleteUser(userId);
+    if (authError) {
+      await conn.rollback();
+      console.error("Account deletion: Supabase deleteUser failed:", authError.message);
+      return res.status(500).json({ error: "Could not delete the account. Please try again." });
+    }
+
+    await conn.commit();
+    console.log(`Account deleted for user ${userId}:`, counts);
+    res.json({ success: true });
+  } catch (err) {
+    if (conn) await conn.rollback().catch(() => {});
+    console.error("Account deletion error:", err.message);
+    res.status(500).json({ error: "Could not delete the account. Please try again." });
+  } finally {
+    if (conn) conn.release();
+  }
 });
 
 // 9. Start the server
