@@ -20,32 +20,72 @@
       "strength": "{first} and {second} can reinforce each other when both people have room to contribute.",
       "challenge": "The connection between {first} and {second} may feel intense. Give each other room to respond at a different pace.",
       "detail": "{first} and {second} can become closely entwined. That may feel energizing or crowded depending on how much room each person has to express their needs.",
-      "dynamic": "Because the two themes sit on top of each other, it can be hard to tell where one person’s influence ends and the other’s begins.",
-      "try": "Name one area where you want to do this together and one where each of you keeps your own way."
+      "dynamic": [
+        "Because the two themes sit on top of each other, it can be hard to tell where one person’s influence ends and the other’s begins.",
+        "When two points meet like this, each person tends to amplify the other, so the theme can grow louder than either of you expects.",
+        "This can feel like instant familiarity, though it may also mean you both reach for the same role at the same time."
+      ],
+      "try": [
+        "Name one area where you want to do this together and one where each of you keeps your own way.",
+        "Check in about whether this theme feels like something you share or something one of you is carrying for both.",
+        "When it feels crowded, step back and let the other person take the lead for a while."
+      ]
     },
     "trine": {
       "strength": "{first} and {second} may fit together easily, creating a natural source of support.",
       "detail": "There may be a quiet ease between {first} and {second}.",
-      "dynamic": "This kind of contact usually needs little effort, which is a gift but also means it can be taken for granted.",
-      "try": "Notice what already works here and say out loud what you appreciate about it."
+      "dynamic": [
+        "This kind of contact usually needs little effort, which is a gift but also means it can be taken for granted.",
+        "It tends to work in the background, smoothing things over without either of you having to try very hard.",
+        "This is the kind of contact that makes time together feel natural, especially on ordinary days."
+      ],
+      "try": [
+        "Notice what already works here and say out loud what you appreciate about it.",
+        "Lean on this connection when other parts of the relationship feel harder.",
+        "Turn this ease into a habit, such as a regular plan that draws on it."
+      ]
     },
     "sextile": {
       "strength": "{first} can bring out something constructive in {second} when you choose to act together.",
       "detail": "{first} offers an opening for {second}.",
-      "dynamic": "Unlike an easier flow, this connection usually comes to life only when one of you makes the first move, through an invitation, a shared task or a small experiment.",
-      "try": "Pick one small thing to try together this week and see how it feels."
+      "dynamic": [
+        "Unlike an easier flow, this connection usually comes to life only when one of you makes the first move, through an invitation, a shared task or a small experiment.",
+        "It is a friendly, practical link that grows stronger the more often you use it.",
+        "It rarely forces itself on you, so it is easy to miss unless you look for it."
+      ],
+      "try": [
+        "Pick one small thing to try together this week and see how it feels.",
+        "Say yes to the next small invitation that touches this part of your lives.",
+        "Make a simple shared plan that gives this connection something to do."
+      ]
     },
     "square": {
       "challenge": "{first} and {second} may work at cross-purposes, especially when decisions have to be made quickly.",
       "detail": "Friction between {first} and {second} can make familiar situations feel urgent.",
-      "dynamic": "The tension tends to be most useful when you treat it as a shared problem rather than a contest over who is right.",
-      "try": "Slow the exchange down long enough to name what each person needs before trying to fix it."
+      "dynamic": [
+        "The tension tends to be most useful when you treat it as a shared problem rather than a contest over who is right.",
+        "It often shows up as two reasonable needs that can’t both be met at the same moment.",
+        "This kind of friction can wear on you when ignored, and build real trust when it is worked through."
+      ],
+      "try": [
+        "Slow the exchange down long enough to name what each person needs before trying to fix it.",
+        "When it flares up, agree on a time to come back to it rather than settling it in the heat of the moment.",
+        "Ask what a good outcome would look like for the other person before arguing for your own."
+      ]
     },
     "opposition": {
       "challenge": "{first} and {second} may pull in different directions. Make space for both perspectives.",
       "detail": "{first} and {second} may highlight opposite sides of the same situation.",
-      "dynamic": "Each person may see in the other something they underplay in themselves, which can feel like attraction one day and frustration the next.",
-      "try": "Taking turns leading can make the difference easier to work with."
+      "dynamic": [
+        "Each person may see in the other something they underplay in themselves, which can feel like attraction one day and frustration the next.",
+        "It works like a seesaw: when one person leans one way, the other may feel pulled the opposite way.",
+        "You may find yourselves taking opposite positions even when you want the same thing."
+      ],
+      "try": [
+        "Taking turns leading can make the difference easier to work with.",
+        "Try arguing the other person’s side for a minute before making your own case.",
+        "Look for the middle ground that keeps something from each side."
+      ]
     }
   },
   "pairDetails": {
@@ -112,9 +152,21 @@
     "Ascendant": "first impressions and how they come across to others"
   },
   "orbStrength": {
-    "exact": "At {orb}° this is one of the tightest contacts between your charts, so it is likely to be felt early and often.",
-    "clear": "At {orb}° it is a clear, steady thread in the relationship.",
-    "wide": "At {orb}° it is a wider, background influence that may show up mainly under stress or in particular situations."
+    "exact": [
+      "At {orb}° this is one of the tightest contacts between your charts, so it is likely to be felt early and often.",
+      "This is a very close contact ({orb}°), so it may be one of the first things either of you notices.",
+      "With an orb of just {orb}°, this is likely to be a defining thread of the relationship."
+    ],
+    "clear": [
+      "At {orb}° it is a clear, steady thread in the relationship.",
+      "At {orb}°, this is a noticeable part of how you relate, if not the loudest.",
+      "With a {orb}° orb, this is likely to show up regularly once you know each other well."
+    ],
+    "wide": [
+      "At {orb}° it is a wider, background influence that may show up mainly under stress or in particular situations.",
+      "At {orb}°, this is a softer influence that may only surface now and then.",
+      "With a wider {orb}° orb, this tends to stay in the background unless something brings it forward."
+    ]
   },
   "groups": {
     "supportive": "Supportive contacts",
@@ -125,5 +177,20 @@
     "supportive": "These trines and sextiles are where things tend to flow. They are easy to overlook, so they are worth naming.",
     "challenging": "These squares and oppositions are where you are most likely to rub against each other. They are also where the relationship can grow the most.",
     "blending": "These conjunctions are where your charts overlap directly, for better and for worse."
-  }
+  },
+  "arenaTemplates": [
+    "In daily life, watch for it around {arenaA} for {nameA}, and {arenaB} for {nameB}.",
+    "Day to day, this tends to come up in {arenaA} for {nameA}, and in {arenaB} for {nameB}.",
+    "You may notice it most around {arenaA} for {nameA}, and {arenaB} for {nameB}."
+  ],
+  "arenaSameTemplates": [
+    "In daily life, watch for it around {arena}, for both of you.",
+    "Day to day, this tends to come up in {arena} for both of you.",
+    "You may notice it most around {arena}, for both of you."
+  ],
+  "featuredArenaTemplates": [
+    "It is likely to come up around {arena}.",
+    "Watch for it in {arena}.",
+    "You may notice it most around {arena}."
+  ]
 }

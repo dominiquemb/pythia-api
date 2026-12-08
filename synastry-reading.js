@@ -17,17 +17,30 @@ function fill(template, values) {
   return template.replace(/\{(\w+)\}/g, (_, key) => values[key]);
 }
 
-function orbSentence(orb) {
+// Picks one of several wordings, the same one every time for a given contact,
+// so long readings don't repeat the same sentence for every aspect of a kind.
+function pick(options, seed) {
+  if (!Array.isArray(options)) return options;
+  let hash = 0;
+  for (const ch of String(seed)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return options[hash % options.length];
+}
+
+const seedOf = (aspect, salt = "") => aspect.a + "|" + aspect.b + "|" + aspect.aspect + "|" + salt;
+
+function orbSentence(aspect) {
+  const orb = aspect.orb;
   const level = orb < 1 ? "exact" : orb < 3 ? "clear" : "wide";
-  return fill(library.orbStrength[level], { orb: Number(orb).toFixed(1) });
+  return fill(pick(library.orbStrength[level], seedOf(aspect, "orb")), { orb: Number(orb).toFixed(1) });
 }
 
 // Where the contact is likely to show up day to day, for each person.
-function arenaSentence(a, b, names) {
+function arenaSentence(aspect, names) {
+  const { a, b } = aspect;
   const arenaA = library.arenas[a], arenaB = library.arenas[b];
   if (!arenaA || !arenaB) return "";
-  if (a === b) return "In daily life, watch for it around " + arenaA + ", for both of you.";
-  return "In daily life, watch for it around " + arenaA + " for " + names.a + ", and " + arenaB + " for " + names.b + ".";
+  if (a === b) return fill(pick(library.arenaSameTemplates, seedOf(aspect, "arena")), { arena: arenaA });
+  return fill(pick(library.arenaTemplates, seedOf(aspect, "arena")), { arenaA, arenaB, nameA: names.a, nameB: names.b });
 }
 
 // A full paragraph for one contact: meaning, how this kind of aspect plays out, where it shows up,
@@ -35,8 +48,13 @@ function arenaSentence(a, b, names) {
 function longDetail(aspect, names) {
   const { a, b, aspect: type } = aspect;
   const pair = library.pairDetails[a + "|" + b]?.[type] || library.pairDetails[b + "|" + a]?.[type];
-  const parts = [describe(aspect, names, "detail"), library.aspects[type].dynamic, arenaSentence(a, b, names), orbSentence(aspect.orb)];
-  if (!pair) parts.push(library.aspects[type].try);
+  const parts = [
+    describe(aspect, names, "detail"),
+    pick(library.aspects[type].dynamic, seedOf(aspect, "dynamic")),
+    arenaSentence(aspect, names),
+    orbSentence(aspect),
+  ];
+  if (!pair) parts.push(pick(library.aspects[type].try, seedOf(aspect, "try")));
   return parts.filter(Boolean).join(" ");
 }
 
@@ -107,9 +125,9 @@ function featuredSection(point, contacts, charts, cite, names) {
     });
     const otherPoint = onFirstChart ? contact.b : contact.a;
     const arena = library.arenas[otherPoint]
-      ? "It is likely to come up around " + library.arenas[otherPoint] + "."
+      ? fill(pick(library.featuredArenaTemplates, seedOf(contact, point)), { arena: library.arenas[otherPoint] })
       : "";
-    lines.push("- " + [interpretation, arena, orbSentence(contact.orb)].filter(Boolean).join(" ") + " " + marker);
+    lines.push("- " + [interpretation, arena, orbSentence(contact)].filter(Boolean).join(" ") + " " + marker);
   }
   return lines.join("\n");
 }
@@ -145,7 +163,8 @@ function buildComparisonReading({ labelA, labelB, chartA, chartB, calculated, re
   const tips = [library.relationshipTips[relationship] ?? library.relationshipTips.general];
   const tightestChallenge = calculated.find(({ aspect }) => GROUPS.challenging.includes(aspect));
   if (tightestChallenge) {
-    tips.push("Start with your tightest challenge, " + cite(tightestChallenge) + ": " + library.aspects[tightestChallenge.aspect].try);
+    tips.push("Start with your tightest challenge, " + cite(tightestChallenge) + ": " +
+      pick(library.aspects[tightestChallenge.aspect].try, seedOf(tightestChallenge, "try")));
   }
   sections.push("## What to try\n" + tips.join("\n\n"));
 
