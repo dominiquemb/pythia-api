@@ -2138,13 +2138,7 @@ app.delete("/api/account", async (req, res) => {
 });
 
 // 8c. Profiles and synastry comparisons (see synastry.js)
-registerSynastryRoutes(app, {
-  pool,
-  supabase,
-  getVertexClient,
-  getVertexGenerateContentUrl,
-  dailyQueryLimit: DAILY_QUERY_LIMIT,
-});
+registerSynastryRoutes(app, { pool, supabase, getVertexClient });
 
 // 8d. Link previews for shared comparisons (see share-preview.js)
 registerSharePreview(app, { pool });
