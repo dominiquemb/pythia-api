@@ -2,14 +2,14 @@
 
 const crypto = require("crypto");
 const express = require("express");
-const { generateWithRetry } = require("./vertex-generation");
+const { buildComparisonReading } = require("./synastry-reading");
 //
 // Routes (all require a Supabase JWT in the Authorization header):
 //   GET    /api/profile                 your own profile (defaults if none yet)
 //   PUT    /api/profile                 update your profile
 //   GET    /api/profiles                public profiles you can compare with (excludes you)
 //   GET    /api/profiles/:userId        one public profile, with its full chart
-//   POST   /api/synastry                compare two subjects and get an AI summary
+//   POST   /api/synastry                compare two subjects and get a chart reading
 //   GET    /api/synastry                your saved comparisons (newest first)
 //   DELETE /api/synastry/:id            delete one of your saved comparisons
 //   POST   /api/synastry/:id/share      create (or return) a public link for a comparison
@@ -122,111 +122,8 @@ function synastryAspects(chartA, chartB) {
   return found.sort((x, y) => x.orb - y.orb);
 }
 
-const PROMPT_ASPECT_LIMIT = 30;
-const FEATURED_POINTS = ["Chiron", "North Node"];
-
-function comparisonCitations(calculated) {
-  const featured = FEATURED_POINTS.map(point => ({
-    point,
-    contacts: calculated.filter(({ a, b }) => a === point || b === point),
-  }));
-
-  // Make room for the closest contact with each featured point on both charts.
-  const prompt = new Set(featured.flatMap(({ point, contacts }) => [
-    contacts.find(({ a }) => a === point),
-    contacts.find(({ b }) => b === point),
-  ]).filter(Boolean));
-  for (const aspect of calculated) {
-    if (prompt.size === PROMPT_ASPECT_LIMIT) break;
-    prompt.add(aspect);
-  }
-
-  const promptAspects = calculated.filter(aspect => prompt.has(aspect));
-  const additional = new Set(featured.flatMap(({ contacts }) => contacts.filter(aspect => !prompt.has(aspect))));
-  const aspects = [...promptAspects, ...additional];
-  const citationIds = new Map(aspects.map((aspect, index) => [aspect, index + 1]));
-  const sections = featured.map(({ point, contacts }) => ({
-    point,
-    markers: contacts.map(aspect => "- [[aspect:" + citationIds.get(aspect) + "]]"),
-  }));
-  return { promptAspects, aspects, sections };
-}
-
-function aspectSection(chartA, chartB, { point, markers }) {
-  const available = [chartA, chartB].filter(chart => Number.isFinite(chart.positions?.[point]?.longitude)).length;
-  const lines = ["## " + point];
-  if (available === 0) lines.push("Position data is unavailable in both charts.");
-  if (available === 1) lines.push("Position data is available in one chart.");
-  if (markers.length) lines.push(...markers);
-  else if (available > 0) lines.push("No calculated cross-chart " + point + " aspects are within orb.");
-  return lines.join("\n");
-}
-
-// Compact chart description for the prompt: points with sign, degree and house.
-function describeChart(chart) {
-  const positions = chart?.positions || {};
-  const lines = Object.entries(positions).map(([name, p]) => {
-    const sign = p.sign || signOf(p.longitude);
-    const deg = p.sign_degrees !== undefined ? ` ${p.sign_degrees}°` : "";
-    const house = p.house ? `, house ${p.house}` : "";
-    const retro = typeof p.speed === "number" && p.speed < 0 ? ", retrograde" : "";
-    return `- ${name}: ${sign}${deg}${house}${retro}`;
-  });
-  if (chart?.houses) {
-    lines.push(`- Ascendant: ${signOf(chart.houses.ascendant)}`);
-    lines.push(`- Midheaven: ${signOf(chart.houses.mc)}`);
-  } else {
-    lines.push("- Birth time unknown or houses not calculated: ignore houses and the Ascendant.");
-  }
-  return lines.join("\n");
-}
-
-function relationshipFocus(relationship) {
-  switch (relationship) {
-    case "romantic": return "a romantic relationship";
-    case "friendship": return "a friendship";
-    case "work": return "a working relationship";
-    case "family": return "a family relationship";
-    default: return "a relationship of any kind (romantic, friendship or working)";
-  }
-}
-
-function buildSynastryPrompt({ labelA, labelB, chartA, chartB, aspects, relationship }) {
-  const aspectLines = aspects.slice(0, PROMPT_ASPECT_LIMIT)
-    .map((x, index) => `- [[aspect:${index + 1}]] ${labelA}'s ${x.a} ${x.aspect} ${labelB}'s ${x.b} (orb ${x.orb}°)`)
-    .join("\n") || "- No major inter-chart aspects within orb.";
-  return `
-You are an expert astrologer. Write a quick, honest synastry summary of ${labelA} and ${labelB}, focused on ${relationshipFocus(relationship)}.
-Use only the data below. Refer to them by name. Be warm but not flattering, and mention real challenges.
-
-Reply with JSON only, matching the response schema:
-- "pros": exactly 4 strengths of this pairing, each ONE short sentence (max ~15 words), plain text, no aspect names.
-- "cons": exactly 4 challenges of this pairing, each ONE short sentence (max ~15 words), plain text, no aspect names.
-- "summary": the full write-up below, as Markdown.
-Cite the exact supporting aspect IDs in the form [[aspect:1]] after each pro and con and each aspect-based statement in the summary. Use one marker per aspect. Only cite IDs in the supplied inter-chart list. Cite more than one where needed. Write no quick pros or cons if the list has no aspects.
-
-Summary format (Markdown, about 250–350 words):
-**Overall** – 2–3 sentences on the core dynamic.
-**Strengths** – 3 bullets, each citing the aspect(s) behind it.
-**Challenges** – 2–3 bullets, each citing the aspect(s) behind it.
-**Tip** – one practical sentence.
-Interpret the closest listed Chiron and North Node contacts for each chart where available and cite their IDs. Use only listed inter-chart aspects for these contacts.
-
-Do not predict events, give medical, legal or financial advice, or claim certainty.
-
-**${labelA}'s natal chart**
-${describeChart(chartA)}
-
-**${labelB}'s natal chart**
-${describeChart(chartB)}
-
-**Inter-chart aspects (calculated, tightest first)**
-${aspectLines}
-`.trim();
-}
-
 function registerSynastryRoutes(app, deps) {
-  const { pool, supabase, getVertexClient, getVertexGenerateContentUrl, dailyQueryLimit } = deps;
+  const { pool, supabase, getVertexClient } = deps;
 
   async function authenticate(req, res) {
     const { authorization } = req.headers;
@@ -313,43 +210,6 @@ function registerSynastryRoutes(app, deps) {
       for (const r of rows) map.set(`user:${r.user_id}`, r.photo_url || null);
     }
     return map;
-  }
-
-  // Same daily limit as chat: returns false (and responds 429) when the user is over it.
-  async function underDailyLimit(conn, userId, res) {
-    const rows = await conn.query(
-      "SELECT queries_today, last_query_timestamp FROM user_query_stats WHERE user_id = ?",
-      [userId]
-    );
-    if (rows.length) {
-      const sameDay = new Date().toDateString() === new Date(rows[0].last_query_timestamp).toDateString();
-      if (sameDay && rows[0].queries_today >= dailyQueryLimit) {
-        res.status(429).json({ error: `Query limit of ${dailyQueryLimit} per day reached. Please try again tomorrow.` });
-        return false;
-      }
-    }
-    return true;
-  }
-
-  async function countQuery(conn, userId) {
-    const rows = await conn.query(
-      "SELECT last_query_timestamp FROM user_query_stats WHERE user_id = ?",
-      [userId]
-    );
-    if (!rows.length) {
-      await conn.query(
-        "INSERT INTO user_query_stats (user_id, queries_today, last_query_timestamp) VALUES (?, 1, NOW())",
-        [userId]
-      );
-      return;
-    }
-    const sameDay = new Date().toDateString() === new Date(rows[0].last_query_timestamp).toDateString();
-    await conn.query(
-      sameDay
-        ? "UPDATE user_query_stats SET queries_today = queries_today + 1, last_query_timestamp = NOW() WHERE user_id = ?"
-        : "UPDATE user_query_stats SET queries_today = 1, last_query_timestamp = NOW() WHERE user_id = ?",
-      [userId]
-    );
   }
 
   function handle(fn) {
@@ -457,56 +317,16 @@ function registerSynastryRoutes(app, deps) {
     if (!subjectA.chart?.positions || !subjectB.chart?.positions) {
       throw httpError(422, "One of these charts has no planet positions yet.");
     }
-    if (!(await underDailyLimit(conn, userId, res))) return;
-
-    const { promptAspects, aspects, sections } = comparisonCitations(synastryAspects(subjectA.chart, subjectB.chart));
-    const prompt = buildSynastryPrompt({
+    const { summary, ...prosCons } = buildComparisonReading({
       labelA: subjectA.label, labelB: subjectB.label,
-      chartA: subjectA.chart, chartB: subjectB.chart, aspects: promptAspects, relationship,
+      chartA: subjectA.chart, chartB: subjectB.chart,
+      calculated: synastryAspects(subjectA.chart, subjectB.chart), relationship,
     });
 
-    const vertex = await getVertexClient();
-    const response = await generateWithRetry(vertex, getVertexGenerateContentUrl(), {
-      contents: [{ role: "user", parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.6,
-        // The short structured reading needs far less than the default dynamic thinking budget.
-        maxOutputTokens: 2048,
-        thinkingConfig: { thinkingBudget: 512 },
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "OBJECT",
-          properties: {
-            pros: { type: "ARRAY", items: { type: "STRING" } },
-            cons: { type: "ARRAY", items: { type: "STRING" } },
-            summary: { type: "STRING" },
-          },
-          required: ["pros", "cons", "summary"],
-        },
-      },
-    });
-    const raw = response.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
-    let parsed = null;
-    try { parsed = JSON.parse(raw); } catch { parsed = null; }
-    const summary = (parsed?.summary || (parsed ? "" : raw) || "").trim();
-    if (!summary) throw httpError(502, "The AI didn't return a summary. Please try again.");
-    const clean = (list) => (Array.isArray(list) ? list : [])
-      .map((x) => String(x).replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 4);
-    // Save the ordered aspect list so the citation IDs keep the same meaning on reload or share.
-    const cite = (text) => text.replace(/\[\[aspect:(\d+)\]\]/gi, (_, id) => {
-      const index = Number(id);
-      return index >= 1 && index <= promptAspects.length ? `[[aspect:${index}]]` : "";
-    });
-    const quickPoints = (items) => clean(items).map(cite)
-      .filter((text) => /\[\[aspect:\d+\]\]/.test(text));
-    const prosCons = { pros: quickPoints(parsed?.pros), cons: quickPoints(parsed?.cons), aspects };
-    const citedSummary = [cite(summary), ...sections.map(section => aspectSection(subjectA.chart, subjectB.chart, section))].join("\n\n");
-
-    await countQuery(conn, userId);
     const saved = await conn.query(
       `INSERT INTO synastry_summaries (user_id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, citedSummary,
+      [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, summary,
         JSON.stringify(prosCons)]
     );
     res.json({
@@ -514,14 +334,12 @@ function registerSynastryRoutes(app, deps) {
       labelA: subjectA.label,
       labelB: subjectB.label,
       relationship,
-      summary: citedSummary,
-      pros: prosCons.pros,
-      cons: prosCons.cons,
+      summary,
+      ...prosCons,
       photoA: subjectA.photoUrl,
       photoB: subjectB.photoUrl,
       subjectA: subjectA.key,
       subjectB: subjectB.key,
-      aspects,
       createdAt: new Date().toISOString(),
     });
   }));
@@ -541,6 +359,7 @@ function registerSynastryRoutes(app, deps) {
         summary: r.summary, createdAt: r.created_at,
         pros: pc?.pros || [], cons: pc?.cons || [],
         aspects: pc?.aspects,
+        readingSource: pc?.readingSource,
         photoA: photos.get(r.subject_a) || null, photoB: photos.get(r.subject_b) || null,
         subjectA: r.subject_a, subjectB: r.subject_b, shareToken: r.share_token || null,
       };
@@ -574,6 +393,7 @@ function registerSynastryRoutes(app, deps) {
       chartA: wheelSnapshot(a.chart), chartB: wheelSnapshot(b.chart),
       pros: pc?.pros || [], cons: pc?.cons || [],
       aspects: pc?.aspects,
+      readingSource: pc?.readingSource,
     };
     const token = crypto.randomBytes(12).toString("base64url");
     await conn.query(
@@ -718,4 +538,4 @@ function httpError(status, message) {
   return err;
 }
 
-module.exports = { registerSynastryRoutes, deletePhotoByUrl, revokeShares, imageType, synastryAspects, bigThree, buildSynastryPrompt, signOf };
+module.exports = { registerSynastryRoutes, deletePhotoByUrl, revokeShares, imageType, synastryAspects, bigThree, signOf };

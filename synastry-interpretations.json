@@ -1,0 +1,89 @@
+{
+  "reference": "Original Pythia wording informed by the MIT-licensed Astrology Skill synastry and aspect references: https://github.com/wvanderen/astrology-skill/tree/main/references",
+  "topics": {
+    "Sun": "sense of identity",
+    "Moon": "emotional needs",
+    "Mercury": "way of communicating",
+    "Venus": "way of expressing appreciation",
+    "Mars": "way of taking action",
+    "Jupiter": "appetite for learning and growth",
+    "Saturn": "sense of responsibility",
+    "Uranus": "need for independence",
+    "Neptune": "imagination and ideals",
+    "Pluto": "relationship with trust and control",
+    "North Node": "developing sense of direction",
+    "Chiron": "sensitivity around old hurts",
+    "Ascendant": "way of meeting the world"
+  },
+  "aspects": {
+    "conjunction": {
+      "strength": "{first} and {second} can reinforce each other when both people have room to contribute.",
+      "challenge": "The connection between {first} and {second} may feel intense. Give each other room to respond at a different pace.",
+      "detail": "{first} and {second} can become closely entwined. That may feel energizing or crowded depending on how much room each person has to express their needs."
+    },
+    "trine": {
+      "strength": "{first} and {second} may fit together easily, creating a natural source of support.",
+      "detail": "There may be a quiet ease between {first} and {second}. Notice what already works between you and say out loud what you appreciate about it."
+    },
+    "sextile": {
+      "strength": "{first} can bring out something constructive in {second} when you choose to act together.",
+      "detail": "{first} offers an opening for {second}. This connection may come to life through an invitation, a shared task, or a small experiment."
+    },
+    "square": {
+      "challenge": "{first} and {second} may work at cross-purposes, especially when decisions have to be made quickly.",
+      "detail": "Friction between {first} and {second} can make familiar situations feel urgent. Slow the exchange down long enough to name what each person needs before trying to fix it."
+    },
+    "opposition": {
+      "challenge": "{first} and {second} may pull in different directions. Make space for both perspectives.",
+      "detail": "{first} and {second} may highlight opposite sides of the same situation. Taking turns leading can make the difference easier to work with."
+    }
+  },
+  "pairDetails": {
+    "Sun|Moon": {
+      "conjunction": "{firstOwner}’s way of being may feel familiar to {secondOwner} on an emotional level. There can be a sense of recognition, especially when each checks what the other actually needs.",
+      "trine": "{firstOwner} may find it easy to be themselves around {secondOwner}, while {secondOwner} may feel their emotional rhythms are respected. Simple supportive habits can make this ease more visible."
+    },
+    "Mercury|Moon": {
+      "square": "{firstOwner} may start by explaining a problem while {secondOwner} wants the feeling behind it to be heard. Ask whether the moment calls for listening or for finding a solution.",
+      "trine": "{firstOwner} may help put words to what {secondOwner} is feeling. Leave space for {secondOwner} to decide whether those words fit."
+    },
+    "Mars|Moon": {
+      "square": "{firstOwner} may move straight into action while {secondOwner} needs time to process. Agreeing on when to return to a conversation can help both people stay engaged.",
+      "opposition": "{firstOwner} may want to address an issue immediately while {secondOwner} needs emotional breathing room. Try naming both the urgency and the need for a pause."
+    },
+    "Venus|Mars": {
+      "conjunction": "{firstOwner}’s tastes and {secondOwner}’s initiative may energize shared activities. Look for an outlet you both freely choose.",
+      "sextile": "{firstOwner} may suggest what would make a shared plan enjoyable, and {secondOwner} may help set it in motion. Ask each other how much initiative feels welcome."
+    },
+    "Venus|Saturn": {
+      "square": "{firstOwner} may look for signs of appreciation while {secondOwner} expresses care through effort or reliability. Make the intended care explicit and ask what would help it land.",
+      "trine": "{secondOwner}’s follow-through may help {firstOwner} feel appreciated in concrete ways. A small promise kept can matter more here than a grand gesture."
+    },
+    "Mercury|Mercury": {
+      "opposition": "{firstOwner} and {secondOwner} may arrive at different conclusions from the same conversation. Each can try summarizing the other person’s point before making their own."
+    }
+  },
+  "featured": {
+    "Chiron": {
+      "conjunction": "{otherOwner}’s {topic} may bring a tender subject into focus for {owner}. Ask what kind of support is wanted before offering it.",
+      "trine": "{otherOwner}’s {topic} may make it easier for {owner} to speak about a sensitive experience. Listening at {owner}’s pace can help the conversation stay open.",
+      "sextile": "{otherOwner}’s {topic} may offer {owner} a small opportunity to try a more supportive response to an old sensitivity. Let {owner} decide whether to take it.",
+      "square": "{otherOwner}’s {topic} may touch a tender spot for {owner}. A pause and a specific question about what felt difficult can help.",
+      "opposition": "{otherOwner}’s {topic} and {owner}’s sensitivity may call for different things at the same time. Give both perspectives room before agreeing on what to do next."
+    },
+    "North Node": {
+      "conjunction": "{otherOwner}’s {topic} may make a possible new direction feel more immediate to {owner}. Let {owner} choose how much of that direction to explore.",
+      "trine": "{otherOwner}’s {topic} may support a direction {owner} is already curious about. Notice which parts of that encouragement feel genuinely useful.",
+      "sextile": "{otherOwner}’s {topic} may give {owner} a low-pressure way to explore a new direction. A small shared experiment can make it easier to see what fits.",
+      "square": "{otherOwner}’s {topic} may test which direction {owner} wants to take. Distinguish a welcome challenge from pressure to change.",
+      "opposition": "{otherOwner}’s {topic} may draw {owner} toward familiar ways of responding while {owner} is exploring something new. Consider which familiar habits still serve the relationship."
+    }
+  },
+  "relationshipTips": {
+    "general": "Pick one contact that feels familiar in daily life. Compare what each of you notices and what you would like to try differently.",
+    "romantic": "Ask how each of you prefers to give and receive affection, especially when your preferred pace differs.",
+    "friendship": "Talk about what makes time together feel easy and what kind of check-in helps when one of you needs space.",
+    "work": "Agree on who leads each decision and how you want to exchange feedback before the next shared task.",
+    "family": "Choose one recurring situation and ask which responsibilities or boundaries would make it easier for each person."
+  }
+}
