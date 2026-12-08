@@ -466,6 +466,8 @@ function registerSynastryRoutes(app, deps) {
       cons: prosCons?.cons || [],
       photoA: subjectA.photoUrl,
       photoB: subjectB.photoUrl,
+      subjectA: subjectA.key,
+      subjectB: subjectB.key,
       aspects: aspects.slice(0, 12),
       createdAt: new Date().toISOString(),
     });
@@ -486,6 +488,7 @@ function registerSynastryRoutes(app, deps) {
         summary: r.summary, createdAt: r.created_at,
         pros: pc?.pros || [], cons: pc?.cons || [],
         photoA: photos.get(r.subject_a) || null, photoB: photos.get(r.subject_b) || null,
+        subjectA: r.subject_a, subjectB: r.subject_b,
       };
     }));
   }));
