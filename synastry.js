@@ -429,7 +429,9 @@ function registerSynastryRoutes(app, deps) {
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.6,
-        maxOutputTokens: 8000,
+        // The short structured reading needs far less than the default dynamic thinking budget.
+        maxOutputTokens: 2048,
+        thinkingConfig: { thinkingBudget: 512 },
         responseMimeType: "application/json",
         responseSchema: {
           type: "OBJECT",
