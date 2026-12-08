@@ -483,7 +483,7 @@ function registerSynastryRoutes(app, deps) {
       await client.request({
         url: `https://storage.googleapis.com/upload/storage/v1/b/${PHOTOS_BUCKET}/o?uploadType=media&name=${encodeURIComponent(name)}`,
         method: "POST",
-        headers: { "Content-Type": type.mime, "Cache-Control": "public, max-age=31536000, immutable" },
+        headers: { "Content-Type": type.mime, "Cache-Control": "public, max-age=3600" },
         data: body,
       });
       const photoUrl = PHOTO_PREFIX + name;
