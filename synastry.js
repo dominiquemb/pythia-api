@@ -155,7 +155,12 @@ function buildSynastryPrompt({ labelA, labelB, chartA, chartB, aspects, relation
 You are an expert astrologer. Write a quick, honest synastry summary of ${labelA} and ${labelB}, focused on ${relationshipFocus(relationship)}.
 Use only the data below. Refer to them by name. Be warm but not flattering, and mention real challenges.
 
-Format (Markdown, about 250–350 words):
+Reply with JSON only, matching the response schema:
+- "pros": exactly 4 strengths of this pairing, each ONE short sentence (max ~15 words), plain text, no aspect names.
+- "cons": exactly 4 challenges of this pairing, each ONE short sentence (max ~15 words), plain text, no aspect names.
+- "summary": the full write-up below, as Markdown.
+
+Summary format (Markdown, about 250–350 words):
 **Overall** – 2–3 sentences on the core dynamic.
 **Strengths** – 3 bullets, each citing the aspect(s) behind it.
 **Challenges** – 2–3 bullets, each citing the aspect(s) behind it.
@@ -213,16 +218,16 @@ function registerSynastryRoutes(app, deps) {
       const eventId = Number(subject.id);
       if (!Number.isInteger(eventId)) throw httpError(400, "Invalid chart.");
       const rows = await conn.query(
-        "SELECT event_id, label, event_data FROM astro_event_data WHERE event_id = ? AND user_id = ?",
+        "SELECT event_id, label, event_data, photo_url FROM astro_event_data WHERE event_id = ? AND user_id = ?",
         [eventId, requesterId]
       );
       if (!rows.length) throw httpError(404, "That saved chart wasn't found.");
-      return { key: `event:${eventId}`, label: rows[0].label, chart: parseEventData(rows[0].event_data) };
+      return { key: `event:${eventId}`, label: rows[0].label, chart: parseEventData(rows[0].event_data), photoUrl: rows[0].photo_url || null };
     }
     if (subject.type === "user") {
       const userId = String(subject.id || "");
       const rows = await conn.query(
-        `SELECT p.user_id, p.display_name, p.is_public, e.event_data
+        `SELECT p.user_id, p.display_name, p.is_public, e.event_data, e.photo_url
            FROM user_profiles p
            JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id
           WHERE p.user_id = ?`,
@@ -235,9 +240,33 @@ function registerSynastryRoutes(app, deps) {
           : "That profile isn't available.");
       }
       const label = row.display_name || (userId === requesterId ? "You" : "Pythia user");
-      return { key: `user:${userId}`, label, chart: parseEventData(row.event_data) };
+      return { key: `user:${userId}`, label, chart: parseEventData(row.event_data), photoUrl: row.photo_url || null };
     }
     throw httpError(400, "Invalid chart type.");
+  }
+
+  // Current photo for each subject key ("event:<id>" of yours, or "user:<uuid>" that is you or public).
+  async function subjectPhotos(conn, requesterId, keys) {
+    const map = new Map();
+    const eventIds = [...new Set(keys.filter((k) => k.startsWith("event:")).map((k) => Number(k.slice(6))).filter(Number.isInteger))];
+    const userIds = [...new Set(keys.filter((k) => k.startsWith("user:")).map((k) => k.slice(5)))];
+    if (eventIds.length) {
+      const rows = await conn.query(
+        `SELECT event_id, photo_url FROM astro_event_data WHERE user_id = ? AND event_id IN (${eventIds.map(() => "?").join(",")})`,
+        [requesterId, ...eventIds]
+      );
+      for (const r of rows) map.set(`event:${r.event_id}`, r.photo_url || null);
+    }
+    if (userIds.length) {
+      const rows = await conn.query(
+        `SELECT p.user_id, e.photo_url FROM user_profiles p
+           JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id
+          WHERE p.user_id IN (${userIds.map(() => "?").join(",")}) AND (p.is_public = 1 OR p.user_id = ?)`,
+        [...userIds, requesterId]
+      );
+      for (const r of rows) map.set(`user:${r.user_id}`, r.photo_url || null);
+    }
+    return map;
   }
 
   // Same daily limit as chat: returns false (and responds 429) when the user is over it.
@@ -395,17 +424,37 @@ function registerSynastryRoutes(app, deps) {
       method: "POST",
       data: {
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.6, maxOutputTokens: 8000 },
+        generationConfig: {
+          temperature: 0.6,
+          maxOutputTokens: 8000,
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: "OBJECT",
+            properties: {
+              pros: { type: "ARRAY", items: { type: "STRING" } },
+              cons: { type: "ARRAY", items: { type: "STRING" } },
+              summary: { type: "STRING" },
+            },
+            required: ["pros", "cons", "summary"],
+          },
+        },
       },
     });
-    const summary = response.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
+    const raw = response.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
+    let parsed = null;
+    try { parsed = JSON.parse(raw); } catch { parsed = null; }
+    const summary = (parsed?.summary || (parsed ? "" : raw) || "").trim();
     if (!summary) throw httpError(502, "The AI didn't return a summary. Please try again.");
+    const clean = (list) => (Array.isArray(list) ? list : [])
+      .map((x) => String(x).replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 4);
+    const prosCons = parsed ? { pros: clean(parsed.pros), cons: clean(parsed.cons) } : null;
 
     await countQuery(conn, userId);
     const saved = await conn.query(
-      `INSERT INTO synastry_summaries (user_id, subject_a, subject_b, label_a, label_b, relationship, summary)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, summary]
+      `INSERT INTO synastry_summaries (user_id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, summary,
+        prosCons ? JSON.stringify(prosCons) : null]
     );
     res.json({
       id: Number(saved.insertId),
@@ -413,6 +462,10 @@ function registerSynastryRoutes(app, deps) {
       labelB: subjectB.label,
       relationship,
       summary,
+      pros: prosCons?.pros || [],
+      cons: prosCons?.cons || [],
+      photoA: subjectA.photoUrl,
+      photoB: subjectB.photoUrl,
       aspects: aspects.slice(0, 12),
       createdAt: new Date().toISOString(),
     });
@@ -420,14 +473,21 @@ function registerSynastryRoutes(app, deps) {
 
   app.get("/api/synastry", handle(async (req, res, { userId, conn }) => {
     const rows = await conn.query(
-      `SELECT id, label_a, label_b, relationship, summary, created_at
+      `SELECT id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons, created_at
          FROM synastry_summaries WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`,
       [userId]
     );
-    res.json(rows.map((r) => ({
-      id: r.id, labelA: r.label_a, labelB: r.label_b, relationship: r.relationship,
-      summary: r.summary, createdAt: r.created_at,
-    })));
+    const photos = await subjectPhotos(conn, userId, rows.flatMap((r) => [r.subject_a, r.subject_b]));
+    res.json(rows.map((r) => {
+      let pc = null;
+      try { pc = r.pros_cons ? JSON.parse(r.pros_cons) : null; } catch { pc = null; }
+      return {
+        id: r.id, labelA: r.label_a, labelB: r.label_b, relationship: r.relationship,
+        summary: r.summary, createdAt: r.created_at,
+        pros: pc?.pros || [], cons: pc?.cons || [],
+        photoA: photos.get(r.subject_a) || null, photoB: photos.get(r.subject_b) || null,
+      };
+    }));
   }));
 
   app.delete("/api/synastry/:id", handle(async (req, res, { userId, conn }) => {
