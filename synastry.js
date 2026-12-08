@@ -2,6 +2,7 @@
 
 const crypto = require("crypto");
 const express = require("express");
+const { generateWithRetry } = require("./vertex-generation");
 //
 // Routes (all require a Supabase JWT in the Authorization header):
 //   GET    /api/profile                 your own profile (defaults if none yet)
@@ -424,24 +425,20 @@ function registerSynastryRoutes(app, deps) {
     });
 
     const vertex = await getVertexClient();
-    const response = await vertex.request({
-      url: getVertexGenerateContentUrl(),
-      method: "POST",
-      data: {
-        contents: [{ role: "user", parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.6,
-          maxOutputTokens: 8000,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              pros: { type: "ARRAY", items: { type: "STRING" } },
-              cons: { type: "ARRAY", items: { type: "STRING" } },
-              summary: { type: "STRING" },
-            },
-            required: ["pros", "cons", "summary"],
+    const response = await generateWithRetry(vertex, getVertexGenerateContentUrl(), {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.6,
+        maxOutputTokens: 8000,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            pros: { type: "ARRAY", items: { type: "STRING" } },
+            cons: { type: "ARRAY", items: { type: "STRING" } },
+            summary: { type: "STRING" },
           },
+          required: ["pros", "cons", "summary"],
         },
       },
     });
