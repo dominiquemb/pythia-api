@@ -8,6 +8,7 @@ const sweph = require("swisseph"); // Import Swiss Ephemeris for astrological ca
 const { DateTime } = require("luxon");
 const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
+const { registerSynastryRoutes } = require("./synastry");
 const path = require("path");
 const { GoogleAuth } = require("google-auth-library");
 
@@ -715,6 +716,11 @@ app.delete("/api/astro-event/:eventId", async (req, res) => {
       WHERE event_id = ? AND user_id = ?;
     `;
     const result = await conn.query(deleteQuery, [eventId, userId]);
+    // A deleted chart can no longer be this user's profile chart.
+    await conn.query(
+      "UPDATE user_profiles SET chart_event_id = NULL, is_public = 0 WHERE user_id = ? AND chart_event_id = ?",
+      [userId, eventId]
+    );
 
     // Check if a row was deleted
     if (result.affectedRows === 0) {
@@ -2094,6 +2100,8 @@ app.delete("/api/account", async (req, res) => {
       "astro_event_data",
       "user_encryption_keys",
       "user_query_stats",
+      "user_profiles",
+      "synastry_summaries",
     ]) {
       const result = await conn.query(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
       counts[table] = result.affectedRows;
@@ -2116,6 +2124,15 @@ app.delete("/api/account", async (req, res) => {
   } finally {
     if (conn) conn.release();
   }
+});
+
+// 8c. Profiles and synastry comparisons (see synastry.js)
+registerSynastryRoutes(app, {
+  pool,
+  supabase,
+  getVertexClient,
+  getVertexGenerateContentUrl,
+  dailyQueryLimit: DAILY_QUERY_LIMIT,
 });
 
 // 9. Start the server
