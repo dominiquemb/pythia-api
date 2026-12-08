@@ -8,7 +8,7 @@ const sweph = require("swisseph"); // Import Swiss Ephemeris for astrological ca
 const { DateTime } = require("luxon");
 const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
-const { registerSynastryRoutes } = require("./synastry");
+const { registerSynastryRoutes, deletePhotoByUrl } = require("./synastry");
 const path = require("path");
 const { GoogleAuth } = require("google-auth-library");
 
@@ -715,7 +715,12 @@ app.delete("/api/astro-event/:eventId", async (req, res) => {
       DELETE FROM astro_event_data 
       WHERE event_id = ? AND user_id = ?;
     `;
+    const photoRows = await conn.query(
+      "SELECT photo_url FROM astro_event_data WHERE event_id = ? AND user_id = ?",
+      [eventId, userId]
+    );
     const result = await conn.query(deleteQuery, [eventId, userId]);
+    if (photoRows[0]?.photo_url) await deletePhotoByUrl(getVertexClient, photoRows[0].photo_url);
     // A deleted chart can no longer be this user's profile chart.
     await conn.query(
       "UPDATE user_profiles SET chart_event_id = NULL, is_public = 0 WHERE user_id = ? AND chart_event_id = ?",
@@ -2092,6 +2097,10 @@ app.delete("/api/account", async (req, res) => {
   let conn;
   try {
     conn = await pool.getConnection();
+    const photoUrls = (await conn.query(
+      "SELECT photo_url FROM astro_event_data WHERE user_id = ? AND photo_url IS NOT NULL",
+      [userId]
+    )).map((r) => r.photo_url);
     await conn.beginTransaction();
     const counts = {};
     for (const table of [
@@ -2115,6 +2124,7 @@ app.delete("/api/account", async (req, res) => {
     }
 
     await conn.commit();
+    for (const url of photoUrls) await deletePhotoByUrl(getVertexClient, url);
     console.log(`Account deleted for user ${userId}:`, counts);
     res.json({ success: true });
   } catch (err) {

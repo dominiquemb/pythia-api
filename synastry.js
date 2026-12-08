@@ -1,4 +1,7 @@
-// Profiles and synastry comparisons.
+// Profiles, chart photos and synastry comparisons.
+
+const crypto = require("crypto");
+const express = require("express");
 //
 // Routes (all require a Supabase JWT in the Authorization header):
 //   GET    /api/profile                 your own profile (defaults if none yet)
@@ -8,6 +11,9 @@
 //   POST   /api/synastry                compare two subjects and get an AI summary
 //   GET    /api/synastry                your saved comparisons (newest first)
 //   DELETE /api/synastry/:id            delete one of your saved comparisons
+//   PUT    /api/profile/me              mark one of your saved charts as "This is me" (or null)
+//   PUT    /api/astro-event/:id/photo   upload/replace a saved chart's photo (raw JPEG/PNG/WebP body)
+//   DELETE /api/astro-event/:id/photo   remove a saved chart's photo
 //
 // A "subject" is { type: "event", id: <your astro_event_data id> }
 //             or { type: "user", id: <user uuid> } (yourself, or a user with a public profile).
@@ -18,6 +24,33 @@ const SIGNS = [
 ];
 const LOOKING_FOR = ["friends", "dating", "networking", "anything"];
 const RELATIONSHIPS = ["general", "romantic", "friendship", "work", "family"];
+const PHOTOS_BUCKET = process.env.PHOTOS_BUCKET || "pythia_photo_url";
+const PHOTO_PREFIX = `https://storage.googleapis.com/${PHOTOS_BUCKET}/`;
+const MAX_PHOTO_BYTES = 8 * 1024 * 1024;
+
+// Detects the image type from its first bytes; returns null for anything else.
+function imageType(buf) {
+  if (!buf || buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { mime: "image/jpeg", ext: "jpg" };
+  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: "image/png", ext: "png" };
+  if (buf.slice(0, 4).toString("ascii") === "RIFF" && buf.slice(8, 12).toString("ascii") === "WEBP") return { mime: "image/webp", ext: "webp" };
+  return null;
+}
+
+// Deletes a photo object if the URL points into our bucket. Never throws.
+async function deletePhotoByUrl(getClient, url) {
+  if (typeof url !== "string" || !url.startsWith(PHOTO_PREFIX)) return;
+  const name = url.slice(PHOTO_PREFIX.length);
+  try {
+    const client = await getClient();
+    await client.request({
+      url: `https://storage.googleapis.com/storage/v1/b/${PHOTOS_BUCKET}/o/${encodeURIComponent(name)}`,
+      method: "DELETE",
+    });
+  } catch (err) {
+    if (err?.response?.status !== 404) console.error("Photo delete failed:", name, err.message);
+  }
+}
 
 // Inter-chart aspects used for synastry, with the maximum orb in degrees.
 const SYNASTRY_ASPECTS = [
@@ -165,7 +198,7 @@ function registerSynastryRoutes(app, deps) {
       displayName: row.display_name,
       bio: row.bio,
       lookingFor: row.looking_for,
-      photoUrl: row.photo_url,
+      photoUrl: row.event_photo_url || null,
       isPublic: !!row.is_public,
       signs: bigThree(chart),
     };
@@ -268,10 +301,11 @@ function registerSynastryRoutes(app, deps) {
     let chart = null;
     if (row.chart_event_id) {
       const ev = await conn.query(
-        "SELECT event_data FROM astro_event_data WHERE event_id = ? AND user_id = ?",
+        "SELECT event_data, photo_url FROM astro_event_data WHERE event_id = ? AND user_id = ?",
         [row.chart_event_id, userId]
       );
       chart = ev.length ? parseEventData(ev[0].event_data) : null;
+      row.event_photo_url = ev.length ? ev[0].photo_url : null;
     }
     res.json({ ...publicProfile(row, chart, { includeChart: false }), chartEventId: chart ? row.chart_event_id : null });
   }));
@@ -314,7 +348,7 @@ function registerSynastryRoutes(app, deps) {
     if (lookingFor) { filter += " AND p.looking_for = ?"; params.push(lookingFor); }
     if (search) { filter += " AND p.display_name LIKE ?"; params.push(`%${search.replace(/[%_\\]/g, "\\$&")}%`); }
     const rows = await conn.query(
-      `SELECT p.*, e.event_data
+      `SELECT p.*, e.event_data, e.photo_url AS event_photo_url
          FROM user_profiles p
          JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id
         WHERE p.is_public = 1 AND p.user_id <> ?${filter}
@@ -328,7 +362,7 @@ function registerSynastryRoutes(app, deps) {
   app.get("/api/profiles/:userId", handle(async (req, res, { userId, conn }) => {
     const target = String(req.params.userId);
     const rows = await conn.query(
-      `SELECT p.*, e.event_data
+      `SELECT p.*, e.event_data, e.photo_url AS event_photo_url
          FROM user_profiles p
          JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id
         WHERE p.user_id = ? AND (p.is_public = 1 OR p.user_id = ?)`,
@@ -403,6 +437,68 @@ function registerSynastryRoutes(app, deps) {
     if (!result.affectedRows) throw httpError(404, "Comparison not found.");
     res.json({ success: true });
   }));
+
+  // Marks one of your saved charts as you, keeping the rest of your profile as it is.
+  app.put("/api/profile/me", handle(async (req, res, { userId, conn }) => {
+    const raw = req.body?.chartEventId;
+    const chartEventId = raw === null || raw === undefined || raw === "" ? null : Number(raw);
+    if (chartEventId !== null) {
+      const own = await conn.query(
+        "SELECT event_id FROM astro_event_data WHERE event_id = ? AND user_id = ?",
+        [chartEventId, userId]
+      );
+      if (!own.length) throw httpError(400, "Choose one of your own saved charts.");
+    }
+    await conn.query(
+      `INSERT INTO user_profiles (user_id, chart_event_id) VALUES (?, ?)
+       ON DUPLICATE KEY UPDATE chart_event_id = VALUES(chart_event_id),
+         is_public = IF(VALUES(chart_event_id) IS NULL, 0, is_public)`,
+      [userId, chartEventId]
+    );
+    res.json({ success: true, chartEventId });
+  }));
+
+  async function ownedEvent(conn, userId, rawId) {
+    const eventId = Number(rawId);
+    if (!Number.isInteger(eventId)) throw httpError(400, "Invalid chart.");
+    const rows = await conn.query(
+      "SELECT event_id, photo_url FROM astro_event_data WHERE event_id = ? AND user_id = ?",
+      [eventId, userId]
+    );
+    if (!rows.length) throw httpError(404, "That saved chart wasn't found.");
+    return rows[0];
+  }
+
+  app.put(
+    "/api/astro-event/:eventId/photo",
+    express.raw({ type: () => true, limit: MAX_PHOTO_BYTES }),
+    handle(async (req, res, { userId, conn }) => {
+      const event = await ownedEvent(conn, userId, req.params.eventId);
+      const body = Buffer.isBuffer(req.body) ? req.body : null;
+      const type = imageType(body);
+      if (!type) throw httpError(400, "Please upload a JPEG, PNG or WebP image.");
+
+      const name = `events/${crypto.randomUUID()}.${type.ext}`;
+      const client = await getVertexClient();
+      await client.request({
+        url: `https://storage.googleapis.com/upload/storage/v1/b/${PHOTOS_BUCKET}/o?uploadType=media&name=${encodeURIComponent(name)}`,
+        method: "POST",
+        headers: { "Content-Type": type.mime, "Cache-Control": "public, max-age=31536000, immutable" },
+        data: body,
+      });
+      const photoUrl = PHOTO_PREFIX + name;
+      await conn.query("UPDATE astro_event_data SET photo_url = ? WHERE event_id = ? AND user_id = ?", [photoUrl, event.event_id, userId]);
+      await deletePhotoByUrl(getVertexClient, event.photo_url);
+      res.json({ photoUrl });
+    })
+  );
+
+  app.delete("/api/astro-event/:eventId/photo", handle(async (req, res, { userId, conn }) => {
+    const event = await ownedEvent(conn, userId, req.params.eventId);
+    await conn.query("UPDATE astro_event_data SET photo_url = NULL WHERE event_id = ? AND user_id = ?", [event.event_id, userId]);
+    await deletePhotoByUrl(getVertexClient, event.photo_url);
+    res.json({ success: true });
+  }));
 }
 
 function httpError(status, message) {
@@ -411,4 +507,4 @@ function httpError(status, message) {
   return err;
 }
 
-module.exports = { registerSynastryRoutes, synastryAspects, bigThree, buildSynastryPrompt, signOf };
+module.exports = { registerSynastryRoutes, deletePhotoByUrl, imageType, synastryAspects, bigThree, buildSynastryPrompt, signOf };
