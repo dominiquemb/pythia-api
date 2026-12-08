@@ -14,6 +14,14 @@ async function generateWithRetry(client, url, data, sleep = wait) {
       const seconds = Number(hint);
       const delay = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(hint) - Date.now();
       if (attempt === 2 || delay > 5000) {
+        const parts = data.contents.flatMap(content => content.parts);
+        console.warn("Vertex generation capacity exhausted", {
+          attempts: attempt + 1,
+          textBytes: parts.reduce((bytes, part) => bytes + Buffer.byteLength(part.text ?? ""), 0),
+          attachmentCount: parts.filter(part => part.inlineData).length,
+          maxOutputTokens: data.generationConfig?.maxOutputTokens,
+          thinkingBudget: data.generationConfig?.thinkingConfig?.thinkingBudget,
+        });
         const busy = new Error(busyMessage);
         busy.status = 503;
         throw busy;

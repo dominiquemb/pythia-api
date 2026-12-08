@@ -1093,6 +1093,7 @@ app.post("/api/query", async (req, res) => {
     const vertexClient = await getVertexClient();
     const geminiResponse = await generateWithRetry(vertexClient, getVertexGenerateContentUrl(), {
       contents: [{ role: "user", parts }],
+      generationConfig: { maxOutputTokens: 4096, thinkingConfig: { thinkingBudget: 512 } },
     });
 
     const data = geminiResponse.data;
@@ -1509,7 +1510,8 @@ app.post("/api/chat", async (req, res) => {
       contents: [{ role: "user", parts }],
       generationConfig: {
         temperature: 0.7,
-        maxOutputTokens: 8000,
+        maxOutputTokens: 4096,
+        thinkingConfig: { thinkingBudget: 512 },
       },
     });
 
