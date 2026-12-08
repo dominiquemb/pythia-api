@@ -123,33 +123,42 @@ function synastryAspects(chartA, chartB) {
 }
 
 const PROMPT_ASPECT_LIMIT = 30;
+const FEATURED_POINTS = ["Chiron", "North Node"];
 
 function comparisonCitations(calculated) {
-  const chiron = calculated.filter(({ a, b }) => a === "Chiron" || b === "Chiron");
-  const required = new Set([
-    chiron.find(({ a }) => a === "Chiron"),
-    chiron.find(({ b }) => b === "Chiron"),
-  ].filter(Boolean));
+  const featured = FEATURED_POINTS.map(point => ({
+    point,
+    contacts: calculated.filter(({ a, b }) => a === point || b === point),
+  }));
 
-  // Make room for the closest contact involving each person's Chiron without increasing the prompt.
-  const prompt = new Set(required);
+  // Make room for the closest contact with each featured point on both charts.
+  const prompt = new Set(featured.flatMap(({ point, contacts }) => [
+    contacts.find(({ a }) => a === point),
+    contacts.find(({ b }) => b === point),
+  ]).filter(Boolean));
   for (const aspect of calculated) {
     if (prompt.size === PROMPT_ASPECT_LIMIT) break;
     prompt.add(aspect);
   }
+
   const promptAspects = calculated.filter(aspect => prompt.has(aspect));
-  const aspects = [...promptAspects, ...chiron.filter(aspect => !prompt.has(aspect))];
-  const chironMarkers = chiron.map(aspect => "- [[aspect:" + (aspects.indexOf(aspect) + 1) + "]]");
-  return { promptAspects, aspects, chironMarkers };
+  const additional = new Set(featured.flatMap(({ contacts }) => contacts.filter(aspect => !prompt.has(aspect))));
+  const aspects = [...promptAspects, ...additional];
+  const citationIds = new Map(aspects.map((aspect, index) => [aspect, index + 1]));
+  const sections = featured.map(({ point, contacts }) => ({
+    point,
+    markers: contacts.map(aspect => "- [[aspect:" + citationIds.get(aspect) + "]]"),
+  }));
+  return { promptAspects, aspects, sections };
 }
 
-function chironSection(chartA, chartB, markers) {
-  const chartsWithChiron = [chartA, chartB].filter(chart => Number.isFinite(chart.positions?.Chiron?.longitude)).length;
-  const lines = ["## Chiron"];
-  if (chartsWithChiron === 0) lines.push("Chiron’s position is unavailable in both charts.");
-  if (chartsWithChiron === 1) lines.push("Chiron’s position is available in one chart.");
+function aspectSection(chartA, chartB, { point, markers }) {
+  const available = [chartA, chartB].filter(chart => Number.isFinite(chart.positions?.[point]?.longitude)).length;
+  const lines = ["## " + point];
+  if (available === 0) lines.push("Position data is unavailable in both charts.");
+  if (available === 1) lines.push("Position data is available in one chart.");
   if (markers.length) lines.push(...markers);
-  else if (chartsWithChiron > 0) lines.push("No calculated cross-chart Chiron aspects are within orb.");
+  else if (available > 0) lines.push("No calculated cross-chart " + point + " aspects are within orb.");
   return lines.join("\n");
 }
 
@@ -201,7 +210,7 @@ Summary format (Markdown, about 250–350 words):
 **Strengths** – 3 bullets, each citing the aspect(s) behind it.
 **Challenges** – 2–3 bullets, each citing the aspect(s) behind it.
 **Tip** – one practical sentence.
-If a Chiron contact appears in the supplied inter-chart list, interpret the closest listed Chiron contact for each chart where available and cite its ID. Do not infer a Chiron contact from a natal placement alone.
+Interpret the closest listed Chiron and North Node contacts for each chart where available and cite their IDs. Use only listed inter-chart aspects for these contacts.
 
 Do not predict events, give medical, legal or financial advice, or claim certainty.
 
@@ -450,7 +459,7 @@ function registerSynastryRoutes(app, deps) {
     }
     if (!(await underDailyLimit(conn, userId, res))) return;
 
-    const { promptAspects, aspects, chironMarkers } = comparisonCitations(synastryAspects(subjectA.chart, subjectB.chart));
+    const { promptAspects, aspects, sections } = comparisonCitations(synastryAspects(subjectA.chart, subjectB.chart));
     const prompt = buildSynastryPrompt({
       labelA: subjectA.label, labelB: subjectB.label,
       chartA: subjectA.chart, chartB: subjectB.chart, aspects: promptAspects, relationship,
@@ -491,7 +500,7 @@ function registerSynastryRoutes(app, deps) {
     const quickPoints = (items) => clean(items).map(cite)
       .filter((text) => /\[\[aspect:\d+\]\]/.test(text));
     const prosCons = { pros: quickPoints(parsed?.pros), cons: quickPoints(parsed?.cons), aspects };
-    const citedSummary = cite(summary) + "\n\n" + chironSection(subjectA.chart, subjectB.chart, chironMarkers);
+    const citedSummary = [cite(summary), ...sections.map(section => aspectSection(subjectA.chart, subjectB.chart, section))].join("\n\n");
 
     await countQuery(conn, userId);
     const saved = await conn.query(
