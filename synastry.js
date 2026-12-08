@@ -152,7 +152,7 @@ function relationshipFocus(relationship) {
 
 function buildSynastryPrompt({ labelA, labelB, chartA, chartB, aspects, relationship }) {
   const aspectLines = aspects.slice(0, 30)
-    .map((x) => `- ${labelA}'s ${x.a} ${x.aspect} ${labelB}'s ${x.b} (orb ${x.orb}°)`)
+    .map((x, index) => `- [[aspect:${index + 1}]] ${labelA}'s ${x.a} ${x.aspect} ${labelB}'s ${x.b} (orb ${x.orb}°)`)
     .join("\n") || "- No major inter-chart aspects within orb.";
   return `
 You are an expert astrologer. Write a quick, honest synastry summary of ${labelA} and ${labelB}, focused on ${relationshipFocus(relationship)}.
@@ -162,6 +162,7 @@ Reply with JSON only, matching the response schema:
 - "pros": exactly 4 strengths of this pairing, each ONE short sentence (max ~15 words), plain text, no aspect names.
 - "cons": exactly 4 challenges of this pairing, each ONE short sentence (max ~15 words), plain text, no aspect names.
 - "summary": the full write-up below, as Markdown.
+Cite the exact supporting aspect IDs in the form [[aspect:1]] after each pro and con and each aspect-based statement in the summary. Use one marker per aspect. Only cite IDs in the supplied inter-chart list. Cite more than one where needed. Write no quick pros or cons if the list has no aspects.
 
 Summary format (Markdown, about 250–350 words):
 **Overall** – 2–3 sentences on the core dynamic.
@@ -416,7 +417,7 @@ function registerSynastryRoutes(app, deps) {
     }
     if (!(await underDailyLimit(conn, userId, res))) return;
 
-    const aspects = synastryAspects(subjectA.chart, subjectB.chart);
+    const aspects = synastryAspects(subjectA.chart, subjectB.chart).slice(0, 30);
     const prompt = buildSynastryPrompt({
       labelA: subjectA.label, labelB: subjectB.label,
       chartA: subjectA.chart, chartB: subjectB.chart, aspects, relationship,
@@ -451,28 +452,36 @@ function registerSynastryRoutes(app, deps) {
     if (!summary) throw httpError(502, "The AI didn't return a summary. Please try again.");
     const clean = (list) => (Array.isArray(list) ? list : [])
       .map((x) => String(x).replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 4);
-    const prosCons = parsed ? { pros: clean(parsed.pros), cons: clean(parsed.cons) } : null;
+    // Save the ordered aspect list so the citation IDs keep the same meaning on reload or share.
+    const cite = (text) => text.replace(/\[\[aspect:(\d+)\]\]/gi, (_, id) => {
+      const index = Number(id);
+      return index >= 1 && index <= aspects.length ? `[[aspect:${index}]]` : "";
+    });
+    const quickPoints = (items) => clean(items).map(cite)
+      .filter((text) => /\[\[aspect:\d+\]\]/.test(text));
+    const prosCons = { pros: quickPoints(parsed?.pros), cons: quickPoints(parsed?.cons), aspects };
+    const citedSummary = cite(summary);
 
     await countQuery(conn, userId);
     const saved = await conn.query(
       `INSERT INTO synastry_summaries (user_id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, summary,
-        prosCons ? JSON.stringify(prosCons) : null]
+      [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, citedSummary,
+        JSON.stringify(prosCons)]
     );
     res.json({
       id: Number(saved.insertId),
       labelA: subjectA.label,
       labelB: subjectB.label,
       relationship,
-      summary,
-      pros: prosCons?.pros || [],
-      cons: prosCons?.cons || [],
+      summary: citedSummary,
+      pros: prosCons.pros,
+      cons: prosCons.cons,
       photoA: subjectA.photoUrl,
       photoB: subjectB.photoUrl,
       subjectA: subjectA.key,
       subjectB: subjectB.key,
-      aspects: aspects.slice(0, 12),
+      aspects,
       createdAt: new Date().toISOString(),
     });
   }));
@@ -491,6 +500,7 @@ function registerSynastryRoutes(app, deps) {
         id: r.id, labelA: r.label_a, labelB: r.label_b, relationship: r.relationship,
         summary: r.summary, createdAt: r.created_at,
         pros: pc?.pros || [], cons: pc?.cons || [],
+        aspects: pc?.aspects,
         photoA: photos.get(r.subject_a) || null, photoB: photos.get(r.subject_b) || null,
         subjectA: r.subject_a, subjectB: r.subject_b, shareToken: r.share_token || null,
       };
@@ -523,6 +533,7 @@ function registerSynastryRoutes(app, deps) {
       photoA: a.photoUrl || null, photoB: b.photoUrl || null,
       chartA: wheelSnapshot(a.chart), chartB: wheelSnapshot(b.chart),
       pros: pc?.pros || [], cons: pc?.cons || [],
+      aspects: pc?.aspects,
     };
     const token = crypto.randomBytes(12).toString("base64url");
     await conn.query(
