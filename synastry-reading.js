@@ -30,17 +30,25 @@ function describe(aspect, names, kind) {
   });
 }
 
-function featuredSection(point, calculated, charts, names, cite) {
-  const contacts = calculated.filter(({ a, b }) => a === point || b === point);
-  const closest = new Set([contacts.find(({ a }) => a === point), contacts.find(({ b }) => b === point)].filter(Boolean));
+function featuredContacts(calculated, point) {
+  return calculated.filter(({ a, b }) => a === point || b === point);
+}
+
+function closestContacts(contacts, point) {
+  return [...new Set([contacts.find(({ a }) => a === point), contacts.find(({ b }) => b === point)].filter(Boolean))];
+}
+
+function featuredSection(point, contacts, charts, cite, names) {
   const available = charts.filter(chart => Number.isFinite(chart.positions?.[point]?.longitude)).length;
   const lines = ["## " + point];
   if (available === 0) lines.push("Position data is unavailable in both charts.");
   if (available === 1) lines.push("Position data is available in one chart.");
   if (!contacts.length && available) lines.push("No calculated cross-chart " + point + " aspects are within orb.");
+
+  const closest = names ? closestContacts(contacts, point) : [];
   for (const contact of contacts) {
     const marker = cite(contact);
-    if (!closest.has(contact)) {
+    if (!closest.includes(contact)) {
       lines.push("- " + marker);
       continue;
     }
@@ -75,10 +83,10 @@ function buildComparisonReading({ labelA, labelB, chartA, chartB, calculated, re
   const sections = [];
   if (!calculated.length) sections.push("No major cross-chart aspects are within orb for these charts.");
   if (details.length) sections.push(["## Closest contacts", ...details].join("\n"));
-  sections.push(...FEATURED_POINTS.map(point => featuredSection(point, calculated, [chartA, chartB], names, cite)));
+  sections.push(...FEATURED_POINTS.map(point => featuredSection(point, featuredContacts(calculated, point), [chartA, chartB], cite, names)));
   sections.push("## What to try\n" + (library.relationshipTips[relationship] ?? library.relationshipTips.general));
 
   return { summary: sections.join("\n\n"), pros, cons, aspects: [...citations.keys()], readingSource: "library" };
 }
 
-module.exports = { buildComparisonReading };
+module.exports = { buildComparisonReading, FEATURED_POINTS, featuredContacts, closestContacts, featuredSection };

@@ -2,7 +2,8 @@
 
 const crypto = require("crypto");
 const express = require("express");
-const { buildComparisonReading } = require("./synastry-reading");
+const { generateWithRetry } = require("./vertex-generation");
+const { buildComparisonReading, FEATURED_POINTS, featuredContacts, closestContacts, featuredSection } = require("./synastry-reading");
 //
 // Routes (all require a Supabase JWT in the Authorization header):
 //   GET    /api/profile                 your own profile (defaults if none yet)
@@ -122,8 +123,73 @@ function synastryAspects(chartA, chartB) {
   return found.sort((x, y) => x.orb - y.orb);
 }
 
+const PROMPT_ASPECT_LIMIT = 30;
+
+// Compact chart description for the prompt: points with sign, degree and house.
+function describeChart(chart) {
+  const positions = chart?.positions || {};
+  const lines = Object.entries(positions).map(([name, p]) => {
+    const sign = p.sign || signOf(p.longitude);
+    const deg = p.sign_degrees !== undefined ? ` ${p.sign_degrees}°` : "";
+    const house = p.house ? `, house ${p.house}` : "";
+    const retro = typeof p.speed === "number" && p.speed < 0 ? ", retrograde" : "";
+    return `- ${name}: ${sign}${deg}${house}${retro}`;
+  });
+  if (chart?.houses) {
+    lines.push(`- Ascendant: ${signOf(chart.houses.ascendant)}`);
+    lines.push(`- Midheaven: ${signOf(chart.houses.mc)}`);
+  } else {
+    lines.push("- Birth time unknown or houses not calculated: ignore houses and the Ascendant.");
+  }
+  return lines.join("\n");
+}
+
+function relationshipFocus(relationship) {
+  switch (relationship) {
+    case "romantic": return "a romantic relationship";
+    case "friendship": return "a friendship";
+    case "work": return "a working relationship";
+    case "family": return "a family relationship";
+    default: return "a relationship of any kind (romantic, friendship or working)";
+  }
+}
+
+function buildSynastryPrompt({ labelA, labelB, chartA, chartB, aspects, relationship }) {
+  const aspectLines = aspects
+    .map((x, index) => `- [[aspect:${index + 1}]] ${labelA}'s ${x.a} ${x.aspect} ${labelB}'s ${x.b} (orb ${x.orb}°)`)
+    .join("\n") || "- No major inter-chart aspects within orb.";
+  return `
+You are an expert astrologer. Write a quick, honest synastry summary of ${labelA} and ${labelB}, focused on ${relationshipFocus(relationship)}.
+Use only the data below. Refer to them by name. Be warm but not flattering, and mention real challenges.
+
+Reply with JSON only, matching the response schema:
+- "pros": exactly 4 strengths of this pairing, each ONE short sentence (max ~15 words), plain text, no aspect names.
+- "cons": exactly 4 challenges of this pairing, each ONE short sentence (max ~15 words), plain text, no aspect names.
+- "summary": the full write-up below, as Markdown.
+Cite the exact supporting aspect IDs in the form [[aspect:1]] after each pro and con and each aspect-based statement in the summary. Use one marker per aspect. Only cite IDs in the supplied inter-chart list. Cite more than one where needed. Write no quick pros or cons if the list has no aspects.
+
+Summary format (Markdown, about 250–350 words):
+**Overall** – 2–3 sentences on the core dynamic.
+**Strengths** – 3 bullets, each citing the aspect(s) behind it.
+**Challenges** – 2–3 bullets, each citing the aspect(s) behind it.
+**Tip** – one practical sentence.
+Interpret the closest listed Chiron and North Node contacts for each chart where available and cite their IDs. Use only listed inter-chart aspects for these contacts.
+
+Do not predict events, give medical, legal or financial advice, or claim certainty.
+
+**${labelA}'s natal chart**
+${describeChart(chartA)}
+
+**${labelB}'s natal chart**
+${describeChart(chartB)}
+
+**Inter-chart aspects (calculated, tightest first)**
+${aspectLines}
+`.trim();
+}
+
 function registerSynastryRoutes(app, deps) {
-  const { pool, supabase, getVertexClient } = deps;
+  const { pool, supabase, getVertexClient, getVertexGenerateContentUrl, dailyQueryLimit } = deps;
 
   async function authenticate(req, res) {
     const { authorization } = req.headers;
@@ -308,8 +374,91 @@ function registerSynastryRoutes(app, deps) {
     res.json(publicProfile(rows[0], parseEventData(rows[0].event_data), { includeChart: true }));
   }));
 
+  const quotaMessage = () => httpError(429, "You’ve reached your daily AI question limit. Turn off Use AI to compare from the library.");
+
+  async function checkAiQuota(conn, userId) {
+    const rows = await conn.query(
+      "SELECT queries_today FROM user_query_stats WHERE user_id = ? AND DATE(last_query_timestamp) = CURRENT_DATE",
+      [userId]
+    );
+    if (Number(rows[0]?.queries_today ?? 0) >= dailyQueryLimit) throw quotaMessage();
+  }
+
+  async function chargeAiComparison(conn, userId) {
+    await conn.query(
+      "INSERT INTO user_query_stats (user_id, queries_today, last_query_timestamp) VALUES (?, 0, NOW()) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)",
+      [userId]
+    );
+    const result = await conn.query(
+      `UPDATE user_query_stats
+         SET queries_today = IF(DATE(last_query_timestamp) = CURRENT_DATE, queries_today + 1, 1),
+             last_query_timestamp = NOW()
+       WHERE user_id = ? AND (DATE(last_query_timestamp) <> CURRENT_DATE OR queries_today < ?)`,
+      [userId, dailyQueryLimit]
+    );
+    if (!result.affectedRows) throw quotaMessage();
+  }
+
+  async function buildAiReading({ labelA, labelB, chartA, chartB, calculated, relationship }) {
+    const groups = FEATURED_POINTS.map(point => ({ point, contacts: featuredContacts(calculated, point) }));
+    const selected = new Set(groups.flatMap(({ point, contacts }) => closestContacts(contacts, point)));
+    for (const aspect of calculated) {
+      if (selected.size === PROMPT_ASPECT_LIMIT) break;
+      selected.add(aspect);
+    }
+    const promptAspects = calculated.filter(aspect => selected.has(aspect));
+    const extra = new Set(groups.flatMap(({ contacts }) => contacts.filter(aspect => !selected.has(aspect))));
+    const aspects = [...promptAspects, ...extra];
+    const ids = new Map(aspects.map((aspect, index) => [aspect, index + 1]));
+    const prompt = buildSynastryPrompt({ labelA, labelB, chartA, chartB, aspects: promptAspects, relationship });
+    const vertex = await getVertexClient();
+    const response = await generateWithRetry(vertex, getVertexGenerateContentUrl(), {
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.6,
+        // The short structured reading needs far less than the default dynamic thinking budget.
+        maxOutputTokens: 2048,
+        thinkingConfig: { thinkingBudget: 512 },
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: "OBJECT",
+          properties: {
+            pros: { type: "ARRAY", items: { type: "STRING" } },
+            cons: { type: "ARRAY", items: { type: "STRING" } },
+            summary: { type: "STRING" },
+          },
+          required: ["pros", "cons", "summary"],
+        },
+      },
+    });
+    const raw = response.data?.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map((p) => p.text || "").join("").trim();
+    let parsed = null;
+    try { parsed = JSON.parse(raw); } catch { parsed = null; }
+    const summary = (parsed?.summary || (parsed ? "" : raw) || "").trim();
+    if (!summary) throw httpError(502, "Gemini didn’t return a reading. Try again or turn off Use AI to compare from the library.");
+    const clean = (list) => (Array.isArray(list) ? list : [])
+      .map((x) => String(x).replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 4);
+    // Save the ordered aspect list so the citation IDs keep the same meaning on reload or share.
+    const cite = (text) => text.replace(/\[\[aspect:(\d+)\]\]/gi, (_, id) => {
+      const index = Number(id);
+      return index >= 1 && index <= promptAspects.length ? `[[aspect:${index}]]` : "";
+    });
+    const quickPoints = (items) => clean(items).map(cite)
+      .filter((text) => /\[\[aspect:\d+\]\]/.test(text));
+    const sections = groups.map(({ point, contacts }) =>
+      featuredSection(point, contacts, [chartA, chartB], aspect => "[[aspect:" + ids.get(aspect) + "]]"));
+    return {
+      summary: [cite(summary), ...sections].join("\n\n"),
+      pros: quickPoints(parsed?.pros),
+      cons: quickPoints(parsed?.cons),
+      aspects,
+      readingSource: "ai",
+    };
+  }
+
   app.post("/api/synastry", handle(async (req, res, { userId, conn }) => {
-    const { a, b } = req.body || {};
+    const { a, b, useAI = false } = req.body || {};
+    if (typeof useAI !== "boolean") throw httpError(400, "Invalid AI comparison setting.");
     const relationship = RELATIONSHIPS.includes(req.body?.relationship) ? req.body.relationship : "general";
     const subjectA = await loadSubject(conn, userId, a);
     const subjectB = await loadSubject(conn, userId, b);
@@ -317,18 +466,30 @@ function registerSynastryRoutes(app, deps) {
     if (!subjectA.chart?.positions || !subjectB.chart?.positions) {
       throw httpError(422, "One of these charts has no planet positions yet.");
     }
-    const { summary, ...prosCons } = buildComparisonReading({
+    const input = {
       labelA: subjectA.label, labelB: subjectB.label,
       chartA: subjectA.chart, chartB: subjectB.chart,
       calculated: synastryAspects(subjectA.chart, subjectB.chart), relationship,
-    });
+    };
+    if (useAI) await checkAiQuota(conn, userId);
+    const { summary, ...prosCons } = useAI ? await buildAiReading(input) : buildComparisonReading(input);
 
-    const saved = await conn.query(
-      `INSERT INTO synastry_summaries (user_id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, summary,
-        JSON.stringify(prosCons)]
-    );
+    // Keep the AI charge and saved reading together, including when comparisons run concurrently.
+    if (useAI) await conn.beginTransaction();
+    let saved;
+    try {
+      if (useAI) await chargeAiComparison(conn, userId);
+      saved = await conn.query(
+        `INSERT INTO synastry_summaries (user_id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, summary,
+          JSON.stringify(prosCons)]
+      );
+      if (useAI) await conn.commit();
+    } catch (error) {
+      if (useAI) await conn.rollback();
+      throw error;
+    }
     res.json({
       id: Number(saved.insertId),
       labelA: subjectA.label,
