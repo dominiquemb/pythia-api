@@ -8,9 +8,10 @@
 --   "user:<uuid>".
 --
 -- Additive only: no existing table is changed.
+-- user_id uses utf8mb4_general_ci to match astro_event_data.user_id, which these tables join on.
 
 CREATE TABLE IF NOT EXISTS user_profiles (
-  user_id VARCHAR(255) NOT NULL PRIMARY KEY,
+  user_id VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL PRIMARY KEY,
   display_name VARCHAR(80) NOT NULL DEFAULT '',
   bio VARCHAR(500) NULL,
   looking_for VARCHAR(32) NULL,
@@ -24,7 +25,7 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 
 CREATE TABLE IF NOT EXISTS synastry_summaries (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id VARCHAR(255) NOT NULL,
+  user_id VARCHAR(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL,
   subject_a VARCHAR(64) NOT NULL,
   subject_b VARCHAR(64) NOT NULL,
   label_a VARCHAR(255) NOT NULL,
