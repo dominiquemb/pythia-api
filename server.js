@@ -9,6 +9,7 @@ const { DateTime } = require("luxon");
 const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
+const { registerSharePreview } = require("./share-preview");
 const path = require("path");
 const { GoogleAuth } = require("google-auth-library");
 
@@ -2148,6 +2149,9 @@ registerSynastryRoutes(app, {
   getVertexGenerateContentUrl,
   dailyQueryLimit: DAILY_QUERY_LIMIT,
 });
+
+// 8d. Link previews for shared comparisons (see share-preview.js)
+registerSharePreview(app, { pool });
 
 // 9. Start the server
 app.listen(PORT, () => {

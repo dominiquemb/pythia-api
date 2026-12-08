@@ -14,6 +14,7 @@
     "luxon": "^3.7.1",
     "mariadb": "^3.4.5",
     "node-fetch": "^3.3.2",
+    "sharp": "^0.34.5",
     "swisseph": "^0.5.17"
   },
   "devDependencies": {
