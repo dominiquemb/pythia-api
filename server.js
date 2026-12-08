@@ -8,7 +8,7 @@ const sweph = require("swisseph"); // Import Swiss Ephemeris for astrological ca
 const { DateTime } = require("luxon");
 const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
-const { registerSynastryRoutes, deletePhotoByUrl } = require("./synastry");
+const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const path = require("path");
 const { GoogleAuth } = require("google-auth-library");
 
@@ -726,6 +726,8 @@ app.delete("/api/astro-event/:eventId", async (req, res) => {
       "UPDATE user_profiles SET chart_event_id = NULL, is_public = 0 WHERE user_id = ? AND chart_event_id = ?",
       [userId, eventId]
     );
+    // Public links can no longer show this chart.
+    if (result.affectedRows) await revokeShares(conn, `event:${Number(eventId)}`, userId);
 
     // Check if a row was deleted
     if (result.affectedRows === 0) {
@@ -2102,6 +2104,8 @@ app.delete("/api/account", async (req, res) => {
       [userId]
     )).map((r) => r.photo_url);
     await conn.beginTransaction();
+    // Other people's public links that show this user stop working.
+    await revokeShares(conn, `user:${userId}`);
     const counts = {};
     for (const table of [
       "chat_messages",

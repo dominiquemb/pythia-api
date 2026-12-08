@@ -11,6 +11,9 @@ const express = require("express");
 //   POST   /api/synastry                compare two subjects and get an AI summary
 //   GET    /api/synastry                your saved comparisons (newest first)
 //   DELETE /api/synastry/:id            delete one of your saved comparisons
+//   POST   /api/synastry/:id/share      create (or return) a public link for a comparison
+//   DELETE /api/synastry/:id/share      stop sharing it
+//   GET    /api/shared/:token           public, no sign-in: the shared comparison
 //   PUT    /api/profile/me              mark one of your saved charts as "This is me" (or null)
 //   PUT    /api/astro-event/:id/photo   upload/replace a saved chart's photo (raw JPEG/PNG/WebP body)
 //   DELETE /api/astro-event/:id/photo   remove a saved chart's photo
@@ -366,6 +369,7 @@ function registerSynastryRoutes(app, deps) {
          looking_for = VALUES(looking_for), chart_event_id = VALUES(chart_event_id), is_public = VALUES(is_public)`,
       [userId, displayName, bio, lookingFor, chartEventId, isPublic]
     );
+    if (!isPublic) await revokeShares(conn, `user:${userId}`);
     res.json({ success: true });
   }));
 
@@ -475,7 +479,7 @@ function registerSynastryRoutes(app, deps) {
 
   app.get("/api/synastry", handle(async (req, res, { userId, conn }) => {
     const rows = await conn.query(
-      `SELECT id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons, created_at
+      `SELECT id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons, share_token, created_at
          FROM synastry_summaries WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`,
       [userId]
     );
@@ -488,10 +492,81 @@ function registerSynastryRoutes(app, deps) {
         summary: r.summary, createdAt: r.created_at,
         pros: pc?.pros || [], cons: pc?.cons || [],
         photoA: photos.get(r.subject_a) || null, photoB: photos.get(r.subject_b) || null,
-        subjectA: r.subject_a, subjectB: r.subject_b,
+        subjectA: r.subject_a, subjectB: r.subject_b, shareToken: r.share_token || null,
       };
     }));
   }));
+
+  app.post("/api/synastry/:id/share", handle(async (req, res, { userId, conn }) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw httpError(400, "Invalid comparison.");
+    const rows = await conn.query("SELECT * FROM synastry_summaries WHERE id = ? AND user_id = ?", [id, userId]);
+    const row = rows[0];
+    if (!row) throw httpError(404, "Comparison not found.");
+    if (row.share_token) return res.json({ shareToken: row.share_token });
+
+    const toSubject = (key) => {
+      const i = key.indexOf(":");
+      return { type: key.slice(0, i), id: key.slice(i + 1) };
+    };
+    let a, b;
+    try {
+      a = await loadSubject(conn, userId, toSubject(row.subject_a));
+      b = await loadSubject(conn, userId, toSubject(row.subject_b));
+    } catch {
+      throw httpError(409, "One of these charts is no longer available, so this comparison can't be shared.");
+    }
+    let pc = null;
+    try { pc = row.pros_cons ? JSON.parse(row.pros_cons) : null; } catch { pc = null; }
+    const snapshot = {
+      labelA: row.label_a, labelB: row.label_b,
+      photoA: a.photoUrl || null, photoB: b.photoUrl || null,
+      chartA: wheelSnapshot(a.chart), chartB: wheelSnapshot(b.chart),
+      pros: pc?.pros || [], cons: pc?.cons || [],
+    };
+    const token = crypto.randomBytes(12).toString("base64url");
+    await conn.query(
+      "UPDATE synastry_summaries SET share_token = ?, share_snapshot = ?, shared_at = NOW() WHERE id = ? AND user_id = ?",
+      [token, JSON.stringify(snapshot), id, userId]
+    );
+    res.json({ shareToken: token });
+  }));
+
+  app.delete("/api/synastry/:id/share", handle(async (req, res, { userId, conn }) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw httpError(400, "Invalid comparison.");
+    const result = await conn.query(
+      "UPDATE synastry_summaries SET share_token = NULL, share_snapshot = NULL, shared_at = NULL WHERE id = ? AND user_id = ?",
+      [id, userId]
+    );
+    if (!result.affectedRows) throw httpError(404, "Comparison not found.");
+    res.json({ success: true });
+  }));
+
+  // Public: no sign-in. Only returns what the owner chose to share.
+  app.get("/api/shared/:token", async (req, res) => {
+    const token = String(req.params.token || "");
+    if (!/^[A-Za-z0-9_-]{8,32}$/.test(token)) return res.status(404).json({ error: "This link isn't valid." });
+    let conn;
+    try {
+      conn = await pool.getConnection();
+      const rows = await conn.query(
+        "SELECT relationship, summary, share_snapshot, created_at FROM synastry_summaries WHERE share_token = ?",
+        [token]
+      );
+      if (!rows.length || !rows[0].share_snapshot) {
+        return res.status(404).json({ error: "This comparison isn't shared anymore." });
+      }
+      const snap = JSON.parse(rows[0].share_snapshot);
+      res.set("Cache-Control", "no-store");
+      res.json({ ...snap, relationship: rows[0].relationship, summary: rows[0].summary, createdAt: rows[0].created_at });
+    } catch (err) {
+      console.error("GET /api/shared error:", err.message);
+      res.status(500).json({ error: "Something went wrong. Please try again." });
+    } finally {
+      if (conn) conn.release();
+    }
+  });
 
   app.delete("/api/synastry/:id", handle(async (req, res, { userId, conn }) => {
     const id = Number(req.params.id);
@@ -518,6 +593,7 @@ function registerSynastryRoutes(app, deps) {
          is_public = IF(VALUES(chart_event_id) IS NULL, 0, is_public)`,
       [userId, chartEventId]
     );
+    if (chartEventId === null) await revokeShares(conn, `user:${userId}`);
     res.json({ success: true, chartEventId });
   }));
 
@@ -564,10 +640,31 @@ function registerSynastryRoutes(app, deps) {
   }));
 }
 
+// Only what the public bi-wheel needs: planet and house longitudes. No birth date, time or place.
+function wheelSnapshot(chart) {
+  const positions = {};
+  for (const [name, p] of Object.entries(chart?.positions || {})) {
+    if (typeof p?.longitude === "number") positions[name] = { longitude: p.longitude, speed: typeof p.speed === "number" ? p.speed : 0 };
+  }
+  const houses = Array.isArray(chart?.houses?.cusps)
+    ? { cusps: chart.houses.cusps.slice(0, 12), ascendant: chart.houses.ascendant }
+    : null;
+  return { positions, houses };
+}
+
+// Stops public links that show a given subject ("event:<id>" of owner, or "user:<uuid>").
+async function revokeShares(conn, subjectKey, ownerId = null) {
+  await conn.query(
+    `UPDATE synastry_summaries SET share_token = NULL, share_snapshot = NULL, shared_at = NULL
+      WHERE share_token IS NOT NULL AND (subject_a = ? OR subject_b = ?)${ownerId ? " AND user_id = ?" : ""}`,
+    ownerId ? [subjectKey, subjectKey, ownerId] : [subjectKey, subjectKey]
+  );
+}
+
 function httpError(status, message) {
   const err = new Error(message);
   err.status = status;
   return err;
 }
 
-module.exports = { registerSynastryRoutes, deletePhotoByUrl, imageType, synastryAspects, bigThree, buildSynastryPrompt, signOf };
+module.exports = { registerSynastryRoutes, deletePhotoByUrl, revokeShares, imageType, synastryAspects, bigThree, buildSynastryPrompt, signOf };
