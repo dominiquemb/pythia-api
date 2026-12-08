@@ -2,7 +2,7 @@
 //
 // Apache sends https://pythia-astrology.com/s/<token> here instead of straight to the SPA:
 //   GET /api/share-page/:token          the site's index.html with Open Graph tags filled in
-//   GET /api/shared/:token/image.png    1200x630 preview: both photos and names
+//   GET /api/shared/:token/image.jpg    1200x630 preview: both photos and names
 // People still get the normal page; the SPA takes over as usual.
 
 const fs = require("fs");
@@ -71,14 +71,15 @@ async function renderImage(snap) {
     <text x="${rightX + PHOTO / 2}" y="${top + PHOTO + 70}" font-family="Liberation Sans, FreeSans" font-size="42" font-weight="bold" fill="#ffffff" text-anchor="middle">${esc(b)}</text>
   </svg>`);
   const [pa, pb] = await Promise.all([roundPhoto(snap.photoA, snap.labelA, "#a5b4fc"), roundPhoto(snap.photoB, snap.labelB, "#f9a8d4")]);
-  return sharp(bg).composite([{ input: pa, left: leftX, top }, { input: pb, left: rightX, top }]).png().toBuffer();
+  // JPEG keeps it well under the ~300 KB some apps (WhatsApp) accept for previews.
+  return sharp(bg).composite([{ input: pa, left: leftX, top }, { input: pb, left: rightX, top }]).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
 }
 
 function metaTags(token, snap) {
   const title = `${clip(snap.labelA, 40)} ✦ ${clip(snap.labelB, 40)} · Pythia synastry`;
   const pro = snap.pros?.[0], con = snap.cons?.[0];
   const description = pro && con ? `${pro} ${con}` : `See how ${snap.labelA} and ${snap.labelB}'s birth charts compare.`;
-  const image = `${PUBLIC_API_URL}/shared/${token}/image.png`;
+  const image = `${PUBLIC_API_URL}/shared/${token}/image.jpg`;
   const url = `${SITE_URL}/s/${token}`;
   return [
     `<title>${esc(title)}</title>`,
@@ -90,7 +91,7 @@ function metaTags(token, snap) {
     `<meta property="og:description" content="${esc(description)}"/>`,
     `<meta property="og:url" content="${esc(url)}"/>`,
     `<meta property="og:image" content="${esc(image)}"/>`,
-    `<meta property="og:image:type" content="image/png"/>`,
+    `<meta property="og:image:type" content="image/jpeg"/>`,
     `<meta property="og:image:width" content="${W}"/>`,
     `<meta property="og:image:height" content="${H}"/>`,
     `<meta property="og:image:alt" content="${esc(`${snap.labelA} and ${snap.labelB}`)}"/>`,
@@ -121,12 +122,12 @@ function registerSharePreview(app, { pool }) {
     }
   });
 
-  app.get("/api/shared/:token/image.png", async (req, res) => {
+  app.get("/api/shared/:token/image.jpg", async (req, res) => {
     try {
       const snap = await loadSnapshot(pool, String(req.params.token || ""));
       if (!snap) return res.status(404).end();
       const png = await renderImage(snap);
-      res.set("Content-Type", "image/png");
+      res.set("Content-Type", "image/jpeg");
       res.set("Cache-Control", "public, max-age=600");
       res.send(png);
     } catch (err) {
