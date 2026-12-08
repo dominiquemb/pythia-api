@@ -8,6 +8,7 @@ const sweph = require("swisseph"); // Import Swiss Ephemeris for astrological ca
 const { DateTime } = require("luxon");
 const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
+const { generateWithRetry } = require("./vertex-generation");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const { registerSharePreview } = require("./share-preview");
 const path = require("path");
@@ -1090,12 +1091,8 @@ app.post("/api/query", async (req, res) => {
       }
     }
     const vertexClient = await getVertexClient();
-    const geminiResponse = await vertexClient.request({
-      url: getVertexGenerateContentUrl(),
-      method: "POST",
-      data: {
-        contents: [{ role: "user", parts }],
-      },
+    const geminiResponse = await generateWithRetry(vertexClient, getVertexGenerateContentUrl(), {
+      contents: [{ role: "user", parts }],
     });
 
     const data = geminiResponse.data;
@@ -1125,6 +1122,7 @@ app.post("/api/query", async (req, res) => {
 
     res.json({ response: text });
   } catch (err) {
+    if (err?.status === 503) return res.status(503).json({ error: err.message });
     console.error("Server Error:", err);
     res
       .status(500)
@@ -1507,15 +1505,11 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const vertexClient = await getVertexClient();
-    const geminiResponse = await vertexClient.request({
-      url: getVertexGenerateContentUrl(),
-      method: "POST",
-      data: {
-        contents: [{ role: "user", parts }],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 8000,
-        },
+    const geminiResponse = await generateWithRetry(vertexClient, getVertexGenerateContentUrl(), {
+      contents: [{ role: "user", parts }],
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 8000,
       },
     });
 
