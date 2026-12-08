@@ -3,6 +3,9 @@
 .env.local
 .env.*.local
 
+# Service account credentials
+keys/
+
 # Node modules
 node_modules/
 
