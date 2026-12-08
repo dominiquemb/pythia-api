@@ -1,0 +1,414 @@
+// Profiles and synastry comparisons.
+//
+// Routes (all require a Supabase JWT in the Authorization header):
+//   GET    /api/profile                 your own profile (defaults if none yet)
+//   PUT    /api/profile                 update your profile
+//   GET    /api/profiles                public profiles you can compare with (excludes you)
+//   GET    /api/profiles/:userId        one public profile, with its full chart
+//   POST   /api/synastry                compare two subjects and get an AI summary
+//   GET    /api/synastry                your saved comparisons (newest first)
+//   DELETE /api/synastry/:id            delete one of your saved comparisons
+//
+// A "subject" is { type: "event", id: <your astro_event_data id> }
+//             or { type: "user", id: <user uuid> } (yourself, or a user with a public profile).
+
+const SIGNS = [
+  "Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo",
+  "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces",
+];
+const LOOKING_FOR = ["friends", "dating", "networking", "anything"];
+const RELATIONSHIPS = ["general", "romantic", "friendship", "work", "family"];
+
+// Inter-chart aspects used for synastry, with the maximum orb in degrees.
+const SYNASTRY_ASPECTS = [
+  { name: "conjunction", angle: 0, orb: 8 },
+  { name: "opposition", angle: 180, orb: 8 },
+  { name: "trine", angle: 120, orb: 7 },
+  { name: "square", angle: 90, orb: 7 },
+  { name: "sextile", angle: 60, orb: 5 },
+];
+const ASPECT_POINTS = [
+  "Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn",
+  "Uranus", "Neptune", "Pluto", "North Node", "Chiron",
+];
+
+function signOf(longitude) {
+  if (typeof longitude !== "number" || Number.isNaN(longitude)) return null;
+  return SIGNS[Math.floor((((longitude % 360) + 360) % 360) / 30)];
+}
+
+function parseEventData(value) {
+  if (!value) return {};
+  if (typeof value === "string") {
+    try { return JSON.parse(value) || {}; } catch { return {}; }
+  }
+  return value;
+}
+
+// Sun, Moon and Rising signs for list views.
+function bigThree(chart) {
+  const positions = chart?.positions || {};
+  return {
+    sun: positions.Sun?.sign || signOf(positions.Sun?.longitude),
+    moon: positions.Moon?.sign || signOf(positions.Moon?.longitude),
+    rising: chart?.houses ? signOf(chart.houses.ascendant) : null,
+  };
+}
+
+// Pairs of points between chart A and chart B that form a major aspect, tightest first.
+function synastryAspects(chartA, chartB) {
+  const a = chartA?.positions || {};
+  const b = chartB?.positions || {};
+  const pointsA = { ...a };
+  const pointsB = { ...b };
+  if (chartA?.houses) pointsA.Ascendant = { longitude: chartA.houses.ascendant };
+  if (chartB?.houses) pointsB.Ascendant = { longitude: chartB.houses.ascendant };
+  const names = [...ASPECT_POINTS, "Ascendant"];
+  const found = [];
+  for (const nameA of names) {
+    const pA = pointsA[nameA];
+    if (typeof pA?.longitude !== "number") continue;
+    for (const nameB of names) {
+      const pB = pointsB[nameB];
+      if (typeof pB?.longitude !== "number") continue;
+      let separation = Math.abs(pA.longitude - pB.longitude) % 360;
+      if (separation > 180) separation = 360 - separation;
+      for (const aspect of SYNASTRY_ASPECTS) {
+        const orb = Math.abs(separation - aspect.angle);
+        if (orb <= aspect.orb) {
+          found.push({ a: nameA, b: nameB, aspect: aspect.name, orb: Math.round(orb * 10) / 10 });
+          break;
+        }
+      }
+    }
+  }
+  return found.sort((x, y) => x.orb - y.orb);
+}
+
+// Compact chart description for the prompt: points with sign, degree and house.
+function describeChart(chart) {
+  const positions = chart?.positions || {};
+  const lines = Object.entries(positions).map(([name, p]) => {
+    const sign = p.sign || signOf(p.longitude);
+    const deg = p.sign_degrees !== undefined ? ` ${p.sign_degrees}°` : "";
+    const house = p.house ? `, house ${p.house}` : "";
+    const retro = typeof p.speed === "number" && p.speed < 0 ? ", retrograde" : "";
+    return `- ${name}: ${sign}${deg}${house}${retro}`;
+  });
+  if (chart?.houses) {
+    lines.push(`- Ascendant: ${signOf(chart.houses.ascendant)}`);
+    lines.push(`- Midheaven: ${signOf(chart.houses.mc)}`);
+  } else {
+    lines.push("- Birth time unknown or houses not calculated: ignore houses and the Ascendant.");
+  }
+  return lines.join("\n");
+}
+
+function relationshipFocus(relationship) {
+  switch (relationship) {
+    case "romantic": return "a romantic relationship";
+    case "friendship": return "a friendship";
+    case "work": return "a working relationship";
+    case "family": return "a family relationship";
+    default: return "a relationship of any kind (romantic, friendship or working)";
+  }
+}
+
+function buildSynastryPrompt({ labelA, labelB, chartA, chartB, aspects, relationship }) {
+  const aspectLines = aspects.slice(0, 30)
+    .map((x) => `- ${labelA}'s ${x.a} ${x.aspect} ${labelB}'s ${x.b} (orb ${x.orb}°)`)
+    .join("\n") || "- No major inter-chart aspects within orb.";
+  return `
+You are an expert astrologer. Write a quick, honest synastry summary of ${labelA} and ${labelB}, focused on ${relationshipFocus(relationship)}.
+Use only the data below. Refer to them by name. Be warm but not flattering, and mention real challenges.
+
+Format (Markdown, about 250–350 words):
+**Overall** – 2–3 sentences on the core dynamic.
+**Strengths** – 3 bullets, each citing the aspect(s) behind it.
+**Challenges** – 2–3 bullets, each citing the aspect(s) behind it.
+**Tip** – one practical sentence.
+
+Do not predict events, give medical, legal or financial advice, or claim certainty.
+
+**${labelA}'s natal chart**
+${describeChart(chartA)}
+
+**${labelB}'s natal chart**
+${describeChart(chartB)}
+
+**Inter-chart aspects (calculated, tightest first)**
+${aspectLines}
+`.trim();
+}
+
+function registerSynastryRoutes(app, deps) {
+  const { pool, supabase, getVertexClient, getVertexGenerateContentUrl, dailyQueryLimit } = deps;
+
+  async function authenticate(req, res) {
+    const { authorization } = req.headers;
+    if (!authorization) {
+      res.status(401).json({ error: "Missing JWT token" });
+      return null;
+    }
+    const verified = await supabase.auth.getUser(authorization);
+    const userId = verified?.data?.user?.id;
+    if (!userId) {
+      res.status(401).json({ error: "Invalid JWT token" });
+      return null;
+    }
+    return userId;
+  }
+
+  function publicProfile(row, chart, { includeChart }) {
+    const result = {
+      userId: row.user_id,
+      displayName: row.display_name,
+      bio: row.bio,
+      lookingFor: row.looking_for,
+      photoUrl: row.photo_url,
+      isPublic: !!row.is_public,
+      signs: bigThree(chart),
+    };
+    if (includeChart) result.chart = chart || null;
+    return result;
+  }
+
+  // Loads a subject's chart, enforcing who may use it.
+  async function loadSubject(conn, requesterId, subject) {
+    if (!subject || typeof subject !== "object") throw httpError(400, "Choose two charts to compare.");
+    if (subject.type === "event") {
+      const eventId = Number(subject.id);
+      if (!Number.isInteger(eventId)) throw httpError(400, "Invalid chart.");
+      const rows = await conn.query(
+        "SELECT event_id, label, event_data FROM astro_event_data WHERE event_id = ? AND user_id = ?",
+        [eventId, requesterId]
+      );
+      if (!rows.length) throw httpError(404, "That saved chart wasn't found.");
+      return { key: `event:${eventId}`, label: rows[0].label, chart: parseEventData(rows[0].event_data) };
+    }
+    if (subject.type === "user") {
+      const userId = String(subject.id || "");
+      const rows = await conn.query(
+        `SELECT p.user_id, p.display_name, p.is_public, e.event_data
+           FROM user_profiles p
+           JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id
+          WHERE p.user_id = ?`,
+        [userId]
+      );
+      const row = rows[0];
+      if (!row || (userId !== requesterId && !row.is_public)) {
+        throw httpError(404, userId === requesterId
+          ? "Choose your own birth chart in your profile first."
+          : "That profile isn't available.");
+      }
+      const label = row.display_name || (userId === requesterId ? "You" : "Pythia user");
+      return { key: `user:${userId}`, label, chart: parseEventData(row.event_data) };
+    }
+    throw httpError(400, "Invalid chart type.");
+  }
+
+  // Same daily limit as chat: returns false (and responds 429) when the user is over it.
+  async function underDailyLimit(conn, userId, res) {
+    const rows = await conn.query(
+      "SELECT queries_today, last_query_timestamp FROM user_query_stats WHERE user_id = ?",
+      [userId]
+    );
+    if (rows.length) {
+      const sameDay = new Date().toDateString() === new Date(rows[0].last_query_timestamp).toDateString();
+      if (sameDay && rows[0].queries_today >= dailyQueryLimit) {
+        res.status(429).json({ error: `Query limit of ${dailyQueryLimit} per day reached. Please try again tomorrow.` });
+        return false;
+      }
+    }
+    return true;
+  }
+
+  async function countQuery(conn, userId) {
+    const rows = await conn.query(
+      "SELECT last_query_timestamp FROM user_query_stats WHERE user_id = ?",
+      [userId]
+    );
+    if (!rows.length) {
+      await conn.query(
+        "INSERT INTO user_query_stats (user_id, queries_today, last_query_timestamp) VALUES (?, 1, NOW())",
+        [userId]
+      );
+      return;
+    }
+    const sameDay = new Date().toDateString() === new Date(rows[0].last_query_timestamp).toDateString();
+    await conn.query(
+      sameDay
+        ? "UPDATE user_query_stats SET queries_today = queries_today + 1, last_query_timestamp = NOW() WHERE user_id = ?"
+        : "UPDATE user_query_stats SET queries_today = 1, last_query_timestamp = NOW() WHERE user_id = ?",
+      [userId]
+    );
+  }
+
+  function handle(fn) {
+    return async (req, res) => {
+      let conn;
+      try {
+        const userId = await authenticate(req, res);
+        if (!userId) return;
+        conn = await pool.getConnection();
+        await fn(req, res, { userId, conn });
+      } catch (err) {
+        if (err.status) return res.status(err.status).json({ error: err.message });
+        console.error(`${req.method} ${req.path} error:`, err.message);
+        res.status(500).json({ error: "Something went wrong. Please try again." });
+      } finally {
+        if (conn) conn.release();
+      }
+    };
+  }
+
+  app.get("/api/profile", handle(async (req, res, { userId, conn }) => {
+    const rows = await conn.query("SELECT * FROM user_profiles WHERE user_id = ?", [userId]);
+    const row = rows[0] || { user_id: userId, display_name: "", bio: null, looking_for: null, photo_url: null, is_public: 0, chart_event_id: null };
+    let chart = null;
+    if (row.chart_event_id) {
+      const ev = await conn.query(
+        "SELECT event_data FROM astro_event_data WHERE event_id = ? AND user_id = ?",
+        [row.chart_event_id, userId]
+      );
+      chart = ev.length ? parseEventData(ev[0].event_data) : null;
+    }
+    res.json({ ...publicProfile(row, chart, { includeChart: false }), chartEventId: chart ? row.chart_event_id : null });
+  }));
+
+  app.put("/api/profile", handle(async (req, res, { userId, conn }) => {
+    const body = req.body || {};
+    const displayName = String(body.displayName ?? "").trim().slice(0, 80);
+    const bio = body.bio ? String(body.bio).trim().slice(0, 500) : null;
+    const lookingFor = LOOKING_FOR.includes(body.lookingFor) ? body.lookingFor : null;
+    const isPublic = body.isPublic ? 1 : 0;
+    let chartEventId = body.chartEventId === null || body.chartEventId === undefined || body.chartEventId === ""
+      ? null : Number(body.chartEventId);
+
+    if (chartEventId !== null) {
+      const own = await conn.query(
+        "SELECT event_id FROM astro_event_data WHERE event_id = ? AND user_id = ?",
+        [chartEventId, userId]
+      );
+      if (!own.length) throw httpError(400, "Choose one of your own saved charts.");
+    }
+    if (isPublic && (!displayName || chartEventId === null)) {
+      throw httpError(400, "A public profile needs a display name and your birth chart.");
+    }
+
+    await conn.query(
+      `INSERT INTO user_profiles (user_id, display_name, bio, looking_for, chart_event_id, is_public)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE display_name = VALUES(display_name), bio = VALUES(bio),
+         looking_for = VALUES(looking_for), chart_event_id = VALUES(chart_event_id), is_public = VALUES(is_public)`,
+      [userId, displayName, bio, lookingFor, chartEventId, isPublic]
+    );
+    res.json({ success: true });
+  }));
+
+  app.get("/api/profiles", handle(async (req, res, { userId, conn }) => {
+    const lookingFor = LOOKING_FOR.includes(req.query.lookingFor) ? req.query.lookingFor : null;
+    const search = typeof req.query.q === "string" ? req.query.q.trim().slice(0, 80) : "";
+    const params = [userId];
+    let filter = "";
+    if (lookingFor) { filter += " AND p.looking_for = ?"; params.push(lookingFor); }
+    if (search) { filter += " AND p.display_name LIKE ?"; params.push(`%${search.replace(/[%_\\]/g, "\\$&")}%`); }
+    const rows = await conn.query(
+      `SELECT p.*, e.event_data
+         FROM user_profiles p
+         JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id
+        WHERE p.is_public = 1 AND p.user_id <> ?${filter}
+        ORDER BY p.updated_at DESC
+        LIMIT 100`,
+      params
+    );
+    res.json(rows.map((row) => publicProfile(row, parseEventData(row.event_data), { includeChart: false })));
+  }));
+
+  app.get("/api/profiles/:userId", handle(async (req, res, { userId, conn }) => {
+    const target = String(req.params.userId);
+    const rows = await conn.query(
+      `SELECT p.*, e.event_data
+         FROM user_profiles p
+         JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id
+        WHERE p.user_id = ? AND (p.is_public = 1 OR p.user_id = ?)`,
+      [target, userId]
+    );
+    if (!rows.length) throw httpError(404, "That profile isn't available.");
+    res.json(publicProfile(rows[0], parseEventData(rows[0].event_data), { includeChart: true }));
+  }));
+
+  app.post("/api/synastry", handle(async (req, res, { userId, conn }) => {
+    const { a, b } = req.body || {};
+    const relationship = RELATIONSHIPS.includes(req.body?.relationship) ? req.body.relationship : "general";
+    const subjectA = await loadSubject(conn, userId, a);
+    const subjectB = await loadSubject(conn, userId, b);
+    if (subjectA.key === subjectB.key) throw httpError(400, "Choose two different charts.");
+    if (!subjectA.chart?.positions || !subjectB.chart?.positions) {
+      throw httpError(422, "One of these charts has no planet positions yet.");
+    }
+    if (!(await underDailyLimit(conn, userId, res))) return;
+
+    const aspects = synastryAspects(subjectA.chart, subjectB.chart);
+    const prompt = buildSynastryPrompt({
+      labelA: subjectA.label, labelB: subjectB.label,
+      chartA: subjectA.chart, chartB: subjectB.chart, aspects, relationship,
+    });
+
+    const vertex = await getVertexClient();
+    const response = await vertex.request({
+      url: getVertexGenerateContentUrl(),
+      method: "POST",
+      data: {
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.6, maxOutputTokens: 8000 },
+      },
+    });
+    const summary = response.data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
+    if (!summary) throw httpError(502, "The AI didn't return a summary. Please try again.");
+
+    await countQuery(conn, userId);
+    const saved = await conn.query(
+      `INSERT INTO synastry_summaries (user_id, subject_a, subject_b, label_a, label_b, relationship, summary)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [userId, subjectA.key, subjectB.key, subjectA.label, subjectB.label, relationship, summary]
+    );
+    res.json({
+      id: Number(saved.insertId),
+      labelA: subjectA.label,
+      labelB: subjectB.label,
+      relationship,
+      summary,
+      aspects: aspects.slice(0, 12),
+      createdAt: new Date().toISOString(),
+    });
+  }));
+
+  app.get("/api/synastry", handle(async (req, res, { userId, conn }) => {
+    const rows = await conn.query(
+      `SELECT id, label_a, label_b, relationship, summary, created_at
+         FROM synastry_summaries WHERE user_id = ? ORDER BY created_at DESC LIMIT 50`,
+      [userId]
+    );
+    res.json(rows.map((r) => ({
+      id: r.id, labelA: r.label_a, labelB: r.label_b, relationship: r.relationship,
+      summary: r.summary, createdAt: r.created_at,
+    })));
+  }));
+
+  app.delete("/api/synastry/:id", handle(async (req, res, { userId, conn }) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw httpError(400, "Invalid comparison.");
+    const result = await conn.query("DELETE FROM synastry_summaries WHERE id = ? AND user_id = ?", [id, userId]);
+    if (!result.affectedRows) throw httpError(404, "Comparison not found.");
+    res.json({ success: true });
+  }));
+}
+
+function httpError(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+module.exports = { registerSynastryRoutes, synastryAspects, bigThree, buildSynastryPrompt, signOf };
