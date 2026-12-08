@@ -2,7 +2,12 @@ const library = require("./synastry-interpretations.json");
 
 const FEATURED_POINTS = ["Chiron", "North Node"];
 const QUICK_LIMIT = 4;
-const DETAIL_LIMIT = 3;
+const CLOSEST_LIMIT = 5;
+const GROUPS = {
+  supportive: ["trine", "sextile"],
+  challenging: ["square", "opposition"],
+  blending: ["conjunction"],
+};
 
 function safeName(label) {
   return String(label ?? "").replace(/[[\]*\r\n]+/g, " ").replace(/\s+/g, " ").trim() || "This person";
@@ -10,6 +15,47 @@ function safeName(label) {
 
 function fill(template, values) {
   return template.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+}
+
+function orbSentence(orb) {
+  const level = orb < 1 ? "exact" : orb < 3 ? "clear" : "wide";
+  return fill(library.orbStrength[level], { orb: Number(orb).toFixed(1) });
+}
+
+// Where the contact is likely to show up day to day, for each person.
+function arenaSentence(a, b, names) {
+  const arenaA = library.arenas[a], arenaB = library.arenas[b];
+  if (!arenaA || !arenaB) return "";
+  if (a === b) return "In daily life, watch for it around " + arenaA + ", for both of you.";
+  return "In daily life, watch for it around " + arenaA + " for " + names.a + ", and " + arenaB + " for " + names.b + ".";
+}
+
+// A full paragraph for one contact: meaning, how this kind of aspect plays out, where it shows up,
+// how strong it is, and something to try (unless the specific pair wording already gives advice).
+function longDetail(aspect, names) {
+  const { a, b, aspect: type } = aspect;
+  const pair = library.pairDetails[a + "|" + b]?.[type] || library.pairDetails[b + "|" + a]?.[type];
+  const parts = [describe(aspect, names, "detail"), library.aspects[type].dynamic, arenaSentence(a, b, names), orbSentence(aspect.orb)];
+  if (!pair) parts.push(library.aspects[type].try);
+  return parts.filter(Boolean).join(" ");
+}
+
+function overview(calculated, names, cite) {
+  if (!calculated.length) return "";
+  const count = types => calculated.filter(({ aspect }) => types.includes(aspect)).length;
+  const supportive = count(GROUPS.supportive), challenging = count(GROUPS.challenging), blending = count(GROUPS.blending);
+  const total = calculated.length;
+  const balance = supportive > challenging * 1.5
+    ? "The overall balance leans supportive: there is more natural flow than friction, so the work is mostly about not taking that ease for granted."
+    : challenging > supportive * 1.5
+      ? "The overall balance leans toward friction: there is a lot of energy here, and it goes furthest when you treat differences as something to work through together."
+      : "Ease and friction are fairly balanced, so the relationship is likely to feel comfortable in some areas and demanding in others.";
+  return [
+    "## Overview",
+    names.a + " and " + names.b + " share " + total + " major contact" + (total === 1 ? "" : "s") + " between their charts: " +
+      supportive + " supportive, " + challenging + " challenging and " + blending + " blending (conjunctions). " + balance,
+    "The tightest contact is " + cite(calculated[0]) + ". Below, every contact is described, closest first.",
+  ].join("\n");
 }
 
 function describe(aspect, names, kind) {
@@ -45,10 +91,10 @@ function featuredSection(point, contacts, charts, cite, names) {
   if (available === 1) lines.push("Position data is available in one chart.");
   if (!contacts.length && available) lines.push("No calculated cross-chart " + point + " aspects are within orb.");
 
-  const closest = names ? closestContacts(contacts, point) : [];
   for (const contact of contacts) {
     const marker = cite(contact);
-    if (!closest.includes(contact)) {
+    // AI readings pass no names and get a plain list; library readings interpret every entry.
+    if (!names) {
       lines.push("- " + marker);
       continue;
     }
@@ -59,7 +105,11 @@ function featuredSection(point, contacts, charts, cite, names) {
       otherOwner: onFirstChart ? names.b : names.a,
       topic,
     });
-    lines.push("- " + interpretation + " " + marker);
+    const otherPoint = onFirstChart ? contact.b : contact.a;
+    const arena = library.arenas[otherPoint]
+      ? "It is likely to come up around " + library.arenas[otherPoint] + "."
+      : "";
+    lines.push("- " + [interpretation, arena, orbSentence(contact.orb)].filter(Boolean).join(" ") + " " + marker);
   }
   return lines.join("\n");
 }
@@ -77,14 +127,27 @@ function buildComparisonReading({ labelA, labelB, chartA, chartB, calculated, re
 
   const pros = quickPoints("strength");
   const cons = quickPoints("challenge");
-  const generalContacts = calculated.filter(({ a, b }) => !FEATURED_POINTS.includes(a) && !FEATURED_POINTS.includes(b))
-    .slice(0, DETAIL_LIMIT);
-  const details = generalContacts.map(aspect => "- " + describe(aspect, names, "detail") + " " + cite(aspect));
+  // Every contact is interpreted: the closest few first, then the rest grouped by kind.
+  const generalContacts = calculated.filter(({ a, b }) => !FEATURED_POINTS.includes(a) && !FEATURED_POINTS.includes(b));
+  const closest = generalContacts.slice(0, CLOSEST_LIMIT);
+  const rest = generalContacts.slice(CLOSEST_LIMIT);
+  const entry = aspect => "- " + longDetail(aspect, names) + " " + cite(aspect);
   const sections = [];
   if (!calculated.length) sections.push("No major cross-chart aspects are within orb for these charts.");
-  if (details.length) sections.push(["## Closest contacts", ...details].join("\n"));
+  const intro = overview(calculated, names, cite);
+  if (intro) sections.push(intro);
+  if (closest.length) sections.push(["## Closest contacts", ...closest.map(entry)].join("\n"));
+  for (const [group, types] of Object.entries(GROUPS)) {
+    const inGroup = rest.filter(({ aspect }) => types.includes(aspect));
+    if (inGroup.length) sections.push(["## " + library.groups[group], library.groupIntros[group], ...inGroup.map(entry)].join("\n"));
+  }
   sections.push(...FEATURED_POINTS.map(point => featuredSection(point, featuredContacts(calculated, point), [chartA, chartB], cite, names)));
-  sections.push("## What to try\n" + (library.relationshipTips[relationship] ?? library.relationshipTips.general));
+  const tips = [library.relationshipTips[relationship] ?? library.relationshipTips.general];
+  const tightestChallenge = calculated.find(({ aspect }) => GROUPS.challenging.includes(aspect));
+  if (tightestChallenge) {
+    tips.push("Start with your tightest challenge, " + cite(tightestChallenge) + ": " + library.aspects[tightestChallenge.aspect].try);
+  }
+  sections.push("## What to try\n" + tips.join("\n\n"));
 
   return { summary: sections.join("\n\n"), pros, cons, aspects: [...citations.keys()], readingSource: "library" };
 }

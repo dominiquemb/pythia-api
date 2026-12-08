@@ -19,23 +19,33 @@
     "conjunction": {
       "strength": "{first} and {second} can reinforce each other when both people have room to contribute.",
       "challenge": "The connection between {first} and {second} may feel intense. Give each other room to respond at a different pace.",
-      "detail": "{first} and {second} can become closely entwined. That may feel energizing or crowded depending on how much room each person has to express their needs."
+      "detail": "{first} and {second} can become closely entwined. That may feel energizing or crowded depending on how much room each person has to express their needs.",
+      "dynamic": "Because the two themes sit on top of each other, it can be hard to tell where one person’s influence ends and the other’s begins.",
+      "try": "Name one area where you want to do this together and one where each of you keeps your own way."
     },
     "trine": {
       "strength": "{first} and {second} may fit together easily, creating a natural source of support.",
-      "detail": "There may be a quiet ease between {first} and {second}. Notice what already works between you and say out loud what you appreciate about it."
+      "detail": "There may be a quiet ease between {first} and {second}.",
+      "dynamic": "This kind of contact usually needs little effort, which is a gift but also means it can be taken for granted.",
+      "try": "Notice what already works here and say out loud what you appreciate about it."
     },
     "sextile": {
       "strength": "{first} can bring out something constructive in {second} when you choose to act together.",
-      "detail": "{first} offers an opening for {second}. This connection may come to life through an invitation, a shared task, or a small experiment."
+      "detail": "{first} offers an opening for {second}.",
+      "dynamic": "Unlike an easier flow, this connection usually comes to life only when one of you makes the first move, through an invitation, a shared task or a small experiment.",
+      "try": "Pick one small thing to try together this week and see how it feels."
     },
     "square": {
       "challenge": "{first} and {second} may work at cross-purposes, especially when decisions have to be made quickly.",
-      "detail": "Friction between {first} and {second} can make familiar situations feel urgent. Slow the exchange down long enough to name what each person needs before trying to fix it."
+      "detail": "Friction between {first} and {second} can make familiar situations feel urgent.",
+      "dynamic": "The tension tends to be most useful when you treat it as a shared problem rather than a contest over who is right.",
+      "try": "Slow the exchange down long enough to name what each person needs before trying to fix it."
     },
     "opposition": {
       "challenge": "{first} and {second} may pull in different directions. Make space for both perspectives.",
-      "detail": "{first} and {second} may highlight opposite sides of the same situation. Taking turns leading can make the difference easier to work with."
+      "detail": "{first} and {second} may highlight opposite sides of the same situation.",
+      "dynamic": "Each person may see in the other something they underplay in themselves, which can feel like attraction one day and frustration the next.",
+      "try": "Taking turns leading can make the difference easier to work with."
     }
   },
   "pairDetails": {
@@ -85,5 +95,35 @@
     "friendship": "Talk about what makes time together feel easy and what kind of check-in helps when one of you needs space.",
     "work": "Agree on who leads each decision and how you want to exchange feedback before the next shared task.",
     "family": "Choose one recurring situation and ask which responsibilities or boundaries would make it easier for each person."
+  },
+  "arenas": {
+    "Sun": "the plans and choices that express who they are",
+    "Moon": "moods, comfort routines and how they settle down at home",
+    "Mercury": "everyday conversations, messages and decisions about details",
+    "Venus": "affection, shared pleasures and what they find beautiful or worth spending on",
+    "Mars": "getting things started, disagreements and physical energy",
+    "Jupiter": "travel, learning, generosity and big plans",
+    "Saturn": "commitments, schedules, money and long-term responsibilities",
+    "Uranus": "changes of plan, independence and new ideas",
+    "Neptune": "daydreams, creative projects, spirituality and blurry expectations",
+    "Pluto": "trust, privacy and who has the final say",
+    "North Node": "choices about where life is heading",
+    "Chiron": "sensitive subjects and old disappointments",
+    "Ascendant": "first impressions and how they come across to others"
+  },
+  "orbStrength": {
+    "exact": "At {orb}° this is one of the tightest contacts between your charts, so it is likely to be felt early and often.",
+    "clear": "At {orb}° it is a clear, steady thread in the relationship.",
+    "wide": "At {orb}° it is a wider, background influence that may show up mainly under stress or in particular situations."
+  },
+  "groups": {
+    "supportive": "Supportive contacts",
+    "challenging": "Challenging contacts",
+    "blending": "Blending contacts"
+  },
+  "groupIntros": {
+    "supportive": "These trines and sextiles are where things tend to flow. They are easy to overlook, so they are worth naming.",
+    "challenging": "These squares and oppositions are where you are most likely to rub against each other. They are also where the relationship can grow the most.",
+    "blending": "These conjunctions are where your charts overlap directly, for better and for worse."
   }
 }
