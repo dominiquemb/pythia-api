@@ -2,7 +2,8 @@
   "scripts": {
     "prepare": "husky",
     "migrate": "node scripts/run-migrations.js",
-    "migrate:baseline": "node scripts/run-migrations.js --baseline latest"
+    "migrate:baseline": "node scripts/run-migrations.js --baseline latest",
+    "test": "jest"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.55.0",
