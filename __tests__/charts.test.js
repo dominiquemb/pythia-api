@@ -14,7 +14,7 @@ const { houseOf } = require("../synastry-houses");
 
 const USER = "user-1";
 const auth = { Authorization: "test-token-" + USER };
-const birth = { userId: USER, label: "Test", year: 1984, month: 3, day: 3, time: "13:34", location: "London, UK" };
+const birth = { userId: USER, label: "Test", year: 1986, month: 5, day: 14, time: "09:20", location: "London, UK" };
 const norm = (d) => ((d % 360) + 360) % 360;
 const signIndex = (d) => Math.floor(norm(d) / 30);
 
@@ -69,10 +69,10 @@ describe("creating a chart", () => {
   });
 
   test("uses the birth time, converted from the place's time zone", async () => {
-    const { saved } = await createChart({ time: "13:34" });
-    expect(saved.meta.inputs.time).toBe("13:34");
-    expect(saved.meta.date).toBe("1984-03-03 13:34:00 UTC"); // London is on GMT in March 1984
-    const later = (await createChart({ time: "19:34" })).saved;
+    const { saved } = await createChart({ time: "09:20" });
+    expect(saved.meta.inputs.time).toBe("09:20");
+    expect(saved.meta.date).toBe("1986-05-14 08:20:00 UTC"); // London is on BST (UTC+1) in May
+    const later = (await createChart({ time: "15:20" })).saved;
     expect(later.houses.ascendant).not.toBeCloseTo(saved.houses.ascendant, 1);
   });
 
@@ -116,7 +116,7 @@ describe("editing a chart", () => {
     const other = await request(app).put("/api/astro-event/" + res.body.event_id)
       .set({ Authorization: "test-token-someone-else" }).send({ userId: USER, time: "01:00" });
     expect(other.status).toBe(403);
-    expect(fakeDb.events.get(res.body.event_id).event_data.meta.inputs.time).toBe("13:34");
+    expect(fakeDb.events.get(res.body.event_id).event_data.meta.inputs.time).toBe("09:20");
   });
 });
 

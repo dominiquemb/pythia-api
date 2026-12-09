@@ -11,7 +11,7 @@ const auth = { Authorization: "test-token-" + USER };
 
 async function chart(label, body) {
   const res = await request(app).post("/api/natal-chart").set(auth)
-    .send({ userId: USER, label, year: 1984, month: 3, day: 3, time: "13:34", location: "London, UK", ...body });
+    .send({ userId: USER, label, year: 1986, month: 5, day: 14, time: "09:20", location: "London, UK", ...body });
   expect(res.status).toBe(201);
   return res.body.event_id;
 }
@@ -125,7 +125,7 @@ describe("comparison helpers", () => {
     expect(snap.houses).toEqual({ cusps: timed.houses.cusps, ascendant: timed.houses.ascendant, system: "W" });
     expect(wheelSnapshot(noon).houses).toBeNull();
     // No birth date, time or place in a public snapshot.
-    expect(JSON.stringify(snap)).not.toMatch(/1984|13:34|London/);
+    expect(JSON.stringify(snap)).not.toMatch(/1986|09:20|London/);
   });
 
   test("the AI prompt lists overlays with signs and tells the model to ignore a 12:00 chart's houses", async () => {
