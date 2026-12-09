@@ -2165,11 +2165,17 @@ registerMeetRoutes(app, { pool, supabase });
 registerSharePreview(app, { pool });
 
 // 9. Start the server
-app.listen(PORT, () => {
-  console.log(`Server is running on http://localhost:${PORT}`);
+// Recalculating rewrites every saved chart, so it only runs when explicitly asked for.
+function onServerStarted() {
+  if (process.env.RECALCULATE_CHARTS_ON_STARTUP === "true") return recalculateAllChartsOnStartup();
+}
 
-  // Call the recalculation function immediately after the server starts.
-  // It will run in the background and not block the server from accepting requests.
-  // Rewrites every saved chart, so it only runs when explicitly asked for.
-  if (process.env.RECALCULATE_CHARTS_ON_STARTUP === "true") recalculateAllChartsOnStartup();
-});
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`Server is running on http://localhost:${PORT}`);
+    onServerStarted();
+  });
+}
+
+// Exported for the tests in __tests__/.
+module.exports = { app, calculateChart, onServerStarted };

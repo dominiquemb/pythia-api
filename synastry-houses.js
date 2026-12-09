@@ -34,6 +34,9 @@ function chartHouses(chart) {
 
 const norm = (deg) => ((deg % 360) + 360) % 360;
 
+const SIGNS = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"];
+const signOf = (deg) => SIGNS[Math.floor(norm(deg) / 30)];
+
 // Which house (1–12) a longitude falls in, given 12 cusps.
 function houseOf(longitude, cusps) {
   const lon = norm(longitude);
@@ -57,9 +60,13 @@ function houseOverlays(chartA, chartB) {
     const timed = hasKnownTime(planetsChart);
     return OVERLAY_POINTS
       .filter((name) => Number.isFinite(positions[name]?.longitude) && (timed || name !== "Moon"))
-      .map((name) => ({ planet: name, house: houseOf(positions[name].longitude, houses.cusps) }));
+      .map((name) => {
+        const house = houseOf(positions[name].longitude, houses.cusps);
+        // The planet's own sign, and the sign on the cusp where that house begins.
+        return { planet: name, house, planetSign: signOf(positions[name].longitude), houseSign: signOf(houses.cusps[house - 1]) };
+      });
   };
   return { aInB: one(chartA, chartB), bInA: one(chartB, chartA) };
 }
 
-module.exports = { OVERLAY_POINTS, hasKnownTime, chartHouses, houseOf, houseOverlays };
+module.exports = { SIGNS, signOf, OVERLAY_POINTS, hasKnownTime, chartHouses, houseOf, houseOverlays };

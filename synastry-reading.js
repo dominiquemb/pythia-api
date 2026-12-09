@@ -150,15 +150,16 @@ function houseSection({ labelA, labelB, chartA, chartB }) {
     const system = HOUSE_SYSTEM_NAMES[(houseOwner === names.a ? chartA : chartB)?.houses?.system] || "Placidus";
     lines.push("### " + planetOwner + "’s planets in " + houseOwner + "’s houses (" + system + ")");
     if (!hasKnownTime(planetsChart)) lines.push(fill(library.moonUnknown, { name: planetOwner }));
-    for (const { planet, house } of overlays) {
+    for (const { planet, house, planetSign, houseSign } of overlays) {
       const seed = planet + "|" + house + "|" + planetOwner;
       const values = {
-        planetOwner, houseOwner, planet, topic: library.topics[planet] || planet,
+        planetOwner, houseOwner, planet, planetSign, houseSign, topic: library.topics[planet] || planet,
         ordinal: ORDINALS[house], meaning: library.houses[String(house)],
       };
       const parts = [
         fill(pick(library.houseOverlayTemplates, seed), values),
         fill(pick(library.houseOverlayEffects, seed + "effect"), values),
+        fill(library.houseSignNotes[planetSign === houseSign ? "same" : "different"], values),
       ];
       if (ANGULAR.includes(house)) parts.push(fill(library.angularHouseNote, values));
       lines.push("- " + parts.join(" "));
