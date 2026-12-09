@@ -13,8 +13,10 @@
 //
 // Rules: you need a public profile (display name + birth chart) to message; the other
 // person must have a public profile or have already messaged you; blocked pairs can't message.
+// Meet is 18+: age comes from the birth date on each person's own chart. Under-18 or unknown
+// ages can't browse, appear in Discover or send messages.
 
-const { bigThree } = require("./synastry");
+const { bigThree, isAdultChart } = require("./synastry");
 
 const LOOKING_FOR = ["friends", "dating", "networking", "anything"];
 const SIGNS = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"];
@@ -76,6 +78,21 @@ function registerMeetRoutes(app, { pool, supabase }) {
       FROM user_profiles p
       LEFT JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id`;
 
+  const ADULTS_ONLY = "Meet is for people 18 and over. Your profile's birth chart needs to show you're 18 or older.";
+
+  async function chartOf(conn, userId) {
+    const rows = await conn.query(
+      `SELECT e.event_data FROM user_profiles p
+         JOIN astro_event_data e ON e.event_id = p.chart_event_id AND e.user_id = p.user_id
+        WHERE p.user_id = ?`, [userId]
+    );
+    return rows.length ? parseChart(rows[0].event_data) : null;
+  }
+
+  async function isAdult(conn, userId) {
+    return isAdultChart(await chartOf(conn, userId));
+  }
+
   async function isBlocked(conn, a, b) {
     const rows = await conn.query(
       "SELECT 1 FROM user_blocks WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?) LIMIT 1",
@@ -91,6 +108,7 @@ function registerMeetRoutes(app, { pool, supabase }) {
   };
 
   app.get("/api/meet/discover", handle(async (req, res, { userId, conn }) => {
+    if (!(await isAdult(conn, userId))) throw httpError(403, ADULTS_ONLY);
     const params = [userId, userId, userId];
     let filter = "";
     const lookingFor = LOOKING_FOR.includes(req.query.lookingFor) ? req.query.lookingFor : null;
@@ -105,7 +123,7 @@ function registerMeetRoutes(app, { pool, supabase }) {
         ORDER BY p.updated_at DESC LIMIT 200`,
       params
     );
-    let cards = rows.map(card);
+    let cards = rows.filter((r) => isAdultChart(parseChart(r.event_data))).map(card);
     const sign = SIGNS.includes(req.query.sign) ? req.query.sign : null;
     if (sign) cards = cards.filter((c) => c.signs.sun === sign || c.signs.moon === sign || c.signs.rising === sign);
     res.json(cards.slice(0, 100));
@@ -185,6 +203,8 @@ function registerMeetRoutes(app, { pool, supabase }) {
     if (!me || !me.is_public || !me.display_name || !me.chart_event_id) {
       throw httpError(403, "Make your profile public (display name and birth chart) before messaging people.");
     }
+    if (!(await isAdult(conn, userId))) throw httpError(403, ADULTS_ONLY);
+    if (!(await isAdult(conn, other))) throw httpError(404, "That person isn't available.");
     const them = (await conn.query("SELECT is_public FROM user_profiles WHERE user_id = ?", [other]))[0];
     const history = await conn.query(
       "SELECT 1 FROM direct_messages WHERE sender_id = ? AND recipient_id = ? LIMIT 1", [other, userId]
