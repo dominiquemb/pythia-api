@@ -10,6 +10,7 @@ const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
 const { generateWithRetry } = require("./vertex-generation");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
+const { registerMeetRoutes } = require("./meet");
 const { registerSharePreview } = require("./share-preview");
 const path = require("path");
 const { GoogleAuth } = require("google-auth-library");
@@ -2117,6 +2118,15 @@ app.delete("/api/account", async (req, res) => {
       counts[table] = result.affectedRows;
     }
 
+    for (const [sql, label] of [
+      ["DELETE FROM direct_messages WHERE sender_id = ? OR recipient_id = ?", "direct_messages"],
+      ["DELETE FROM user_blocks WHERE blocker_id = ? OR blocked_id = ?", "user_blocks"],
+      ["DELETE FROM user_reports WHERE reporter_id = ?", "user_reports"],
+    ]) {
+      const r = await conn.query(sql, sql.includes("OR") ? [userId, userId] : [userId]);
+      counts[label] = r.affectedRows;
+    }
+
     const { error: authError } = await supabase.auth.admin.deleteUser(userId);
     if (authError) {
       await conn.rollback();
@@ -2141,6 +2151,9 @@ app.delete("/api/account", async (req, res) => {
 registerSynastryRoutes(app, {
   pool, supabase, getVertexClient, getVertexGenerateContentUrl, dailyQueryLimit: DAILY_QUERY_LIMIT,
 });
+
+// 8c2. Meet people: discovery, messages, blocking, reports (see meet.js)
+registerMeetRoutes(app, { pool, supabase });
 
 // 8d. Link previews for shared comparisons (see share-preview.js)
 registerSharePreview(app, { pool });
