@@ -192,5 +192,33 @@
     "It is likely to come up around {arena}.",
     "Watch for it in {arena}.",
     "You may notice it most around {arena}."
-  ]
+  ],
+  "houses": {
+    "1": "self-image, appearance and how they start things",
+    "2": "money, possessions and what they value",
+    "3": "everyday conversation, siblings, neighbours and short trips",
+    "4": "home, family and their sense of belonging",
+    "5": "romance, fun, creativity and children",
+    "6": "daily routines, work habits and health",
+    "7": "close partnerships and one-to-one commitments",
+    "8": "intimacy, shared resources, trust and transformation",
+    "9": "beliefs, study, travel and the bigger picture",
+    "10": "career, reputation and public goals",
+    "11": "friendships, groups and hopes for the future",
+    "12": "privacy, rest, the unconscious and what stays behind the scenes"
+  },
+  "houseOverlayTemplates": [
+    "{planetOwner}’s {planet} ({topic}) falls in {houseOwner}’s {ordinal} house, the part of life about {meaning}.",
+    "{planetOwner}’s {planet} ({topic}) lands in {houseOwner}’s {ordinal} house, which covers {meaning}.",
+    "In {houseOwner}’s chart, {planetOwner}’s {planet} ({topic}) sits in the {ordinal} house: {meaning}."
+  ],
+  "houseOverlayEffects": [
+    "{houseOwner} is likely to feel {planetOwner}’s influence most in this area.",
+    "This is where {planetOwner} tends to stir things up, or settle things down, for {houseOwner}.",
+    "Expect {planetOwner} to bring this side of {houseOwner}’s life into focus."
+  ],
+  "angularHouseNote": "The {ordinal} house is one of the four angular houses, so this overlay tends to be noticeable.",
+  "houseOverlayIntro": "House overlays show where one person’s planets fall in the other person’s houses: the parts of life each person activates for the other. They need an exact birth time, so they’re only shown for charts with a known time (charts saved at the 12:00 default are treated as unknown).",
+  "houseUnknown": "{name}’s birth time isn’t known (charts saved at 12:00 are treated as unknown), so {other}’s planets can’t be placed in {name}’s houses, and {name}’s Ascendant is left out.",
+  "moonUnknown": "{name}’s Moon is left out because it moves too fast to place without a birth time."
 }

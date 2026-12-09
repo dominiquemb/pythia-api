@@ -1,4 +1,5 @@
 const library = require("./synastry-interpretations.json");
+const { houseOverlays, hasKnownTime } = require("./synastry-houses");
 
 const FEATURED_POINTS = ["Chiron", "North Node"];
 const QUICK_LIMIT = 4;
@@ -132,6 +133,40 @@ function featuredSection(point, contacts, charts, cite, names) {
   return lines.join("\n");
 }
 
+const ORDINALS = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th"];
+const ANGULAR = [1, 4, 7, 10];
+
+// Where each person's planets fall in the other's houses. Only for charts with a known birth time.
+function houseSection({ labelA, labelB, chartA, chartB }) {
+  const names = { a: safeName(labelA), b: safeName(labelB) };
+  const { aInB, bInA } = houseOverlays(chartA, chartB);
+  const lines = ["## House overlays", library.houseOverlayIntro];
+  const direction = (overlays, planetOwner, houseOwner, planetsChart) => {
+    if (!overlays) {
+      lines.push(fill(library.houseUnknown, { name: houseOwner, other: planetOwner }));
+      return;
+    }
+    lines.push("### " + planetOwner + "’s planets in " + houseOwner + "’s houses");
+    if (!hasKnownTime(planetsChart)) lines.push(fill(library.moonUnknown, { name: planetOwner }));
+    for (const { planet, house } of overlays) {
+      const seed = planet + "|" + house + "|" + planetOwner;
+      const values = {
+        planetOwner, houseOwner, planet, topic: library.topics[planet] || planet,
+        ordinal: ORDINALS[house], meaning: library.houses[String(house)],
+      };
+      const parts = [
+        fill(pick(library.houseOverlayTemplates, seed), values),
+        fill(pick(library.houseOverlayEffects, seed + "effect"), values),
+      ];
+      if (ANGULAR.includes(house)) parts.push(fill(library.angularHouseNote, values));
+      lines.push("- " + parts.join(" "));
+    }
+  };
+  direction(aInB, names.a, names.b, chartA);
+  direction(bInA, names.b, names.a, chartB);
+  return lines.join("\n");
+}
+
 // Aspects arrive in order of increasing orb. Save only the aspects cited by the reading.
 function buildComparisonReading({ labelA, labelB, chartA, chartB, calculated, relationship }) {
   const names = { a: safeName(labelA), b: safeName(labelB) };
@@ -160,6 +195,7 @@ function buildComparisonReading({ labelA, labelB, chartA, chartB, calculated, re
     if (inGroup.length) sections.push(["## " + library.groups[group], library.groupIntros[group], ...inGroup.map(entry)].join("\n"));
   }
   sections.push(...FEATURED_POINTS.map(point => featuredSection(point, featuredContacts(calculated, point), [chartA, chartB], cite, names)));
+  sections.push(houseSection({ labelA, labelB, chartA, chartB }));
   const tips = [library.relationshipTips[relationship] ?? library.relationshipTips.general];
   const tightestChallenge = calculated.find(({ aspect }) => GROUPS.challenging.includes(aspect));
   if (tightestChallenge) {
@@ -171,4 +207,4 @@ function buildComparisonReading({ labelA, labelB, chartA, chartB, calculated, re
   return { summary: sections.join("\n\n"), pros, cons, aspects: [...citations.keys()], readingSource: "library" };
 }
 
-module.exports = { buildComparisonReading, FEATURED_POINTS, featuredContacts, closestContacts, featuredSection };
+module.exports = { buildComparisonReading, FEATURED_POINTS, featuredContacts, closestContacts, featuredSection, houseSection };

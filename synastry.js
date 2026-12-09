@@ -3,7 +3,8 @@
 const crypto = require("crypto");
 const express = require("express");
 const { generateWithRetry } = require("./vertex-generation");
-const { buildComparisonReading, FEATURED_POINTS, featuredContacts, closestContacts, featuredSection } = require("./synastry-reading");
+const { chartHouses, houseOverlays } = require("./synastry-houses");
+const { buildComparisonReading, FEATURED_POINTS, featuredContacts, closestContacts, featuredSection, houseSection } = require("./synastry-reading");
 //
 // Routes (all require a Supabase JWT in the Authorization header):
 //   GET    /api/profile                 your own profile (defaults if none yet)
@@ -89,7 +90,7 @@ function bigThree(chart) {
   return {
     sun: positions.Sun?.sign || signOf(positions.Sun?.longitude),
     moon: positions.Moon?.sign || signOf(positions.Moon?.longitude),
-    rising: chart?.houses ? signOf(chart.houses.ascendant) : null,
+    rising: chartHouses(chart) ? signOf(chartHouses(chart).ascendant) : null,
   };
 }
 
@@ -99,8 +100,10 @@ function synastryAspects(chartA, chartB) {
   const b = chartB?.positions || {};
   const pointsA = { ...a };
   const pointsB = { ...b };
-  if (chartA?.houses) pointsA.Ascendant = { longitude: chartA.houses.ascendant };
-  if (chartB?.houses) pointsB.Ascendant = { longitude: chartB.houses.ascendant };
+  // The Ascendant only counts when that chart's birth time is known (not the 12:00 default).
+  const housesA = chartHouses(chartA), housesB = chartHouses(chartB);
+  if (housesA) pointsA.Ascendant = { longitude: housesA.ascendant };
+  if (housesB) pointsB.Ascendant = { longitude: housesB.ascendant };
   const names = [...ASPECT_POINTS, "Ascendant"];
   const found = [];
   for (const nameA of names) {
@@ -128,18 +131,19 @@ const PROMPT_ASPECT_LIMIT = 30;
 // Compact chart description for the prompt: points with sign, degree and house.
 function describeChart(chart) {
   const positions = chart?.positions || {};
+  const houses = chartHouses(chart);
   const lines = Object.entries(positions).map(([name, p]) => {
     const sign = p.sign || signOf(p.longitude);
     const deg = p.sign_degrees !== undefined ? ` ${p.sign_degrees}°` : "";
-    const house = p.house ? `, house ${p.house}` : "";
+    const house = houses && p.house ? `, house ${p.house}` : "";
     const retro = typeof p.speed === "number" && p.speed < 0 ? ", retrograde" : "";
     return `- ${name}: ${sign}${deg}${house}${retro}`;
   });
-  if (chart?.houses) {
-    lines.push(`- Ascendant: ${signOf(chart.houses.ascendant)}`);
-    lines.push(`- Midheaven: ${signOf(chart.houses.mc)}`);
+  if (houses) {
+    lines.push(`- Ascendant: ${signOf(houses.ascendant)}`);
+    lines.push(`- Midheaven: ${signOf(houses.mc)}`);
   } else {
-    lines.push("- Birth time unknown or houses not calculated: ignore houses and the Ascendant.");
+    lines.push("- Birth time unknown (or saved at the 12:00 default): ignore houses and the Ascendant for this chart.");
   }
   return lines.join("\n");
 }
@@ -152,6 +156,15 @@ function relationshipFocus(relationship) {
     case "family": return "a family relationship";
     default: return "a relationship of any kind (romantic, friendship or working)";
   }
+}
+
+// House overlays for the prompt: where each person's planets fall in the other's houses.
+function describeOverlays(labelA, labelB, chartA, chartB) {
+  const { aInB, bInA } = houseOverlays(chartA, chartB);
+  const list = (planetsOwner, housesOwner, overlays) => overlays
+    ? overlays.map((o) => `- ${planetsOwner}'s ${o.planet} in ${housesOwner}'s house ${o.house}`).join("\n")
+    : `- ${housesOwner}'s birth time is unknown, so ${planetsOwner}'s planets can't be placed in ${housesOwner}'s houses.`;
+  return `${list(labelA, labelB, aInB)}\n${list(labelB, labelA, bInA)}`;
 }
 
 function buildSynastryPrompt({ labelA, labelB, chartA, chartB, aspects, relationship }) {
@@ -174,6 +187,7 @@ Summary format (Markdown, about 250–350 words):
 **Challenges** – 2–3 bullets, each citing the aspect(s) behind it.
 **Tip** – one practical sentence.
 Interpret the closest listed Chiron and North Node contacts for each chart where available and cite their IDs. Use only listed inter-chart aspects for these contacts.
+Where house overlays are listed, weave the most telling ones (personal planets, angular houses 1, 4, 7, 10) into the summary as plain sentences without citation markers. Never invent houses for a chart whose birth time is unknown.
 
 Do not predict events, give medical, legal or financial advice, or claim certainty.
 
@@ -185,6 +199,9 @@ ${describeChart(chartB)}
 
 **Inter-chart aspects (calculated, tightest first)**
 ${aspectLines}
+
+**House overlays (calculated)**
+${describeOverlays(labelA, labelB, chartA, chartB)}
 `.trim();
 }
 
@@ -448,7 +465,7 @@ function registerSynastryRoutes(app, deps) {
     const sections = groups.map(({ point, contacts }) =>
       featuredSection(point, contacts, [chartA, chartB], aspect => "[[aspect:" + ids.get(aspect) + "]]"));
     return {
-      summary: [cite(summary), ...sections].join("\n\n"),
+      summary: [cite(summary), ...sections, houseSection({ labelA, labelB, chartA, chartB })].join("\n\n"),
       pros: quickPoints(parsed?.pros),
       cons: quickPoints(parsed?.cons),
       aspects,
@@ -678,9 +695,9 @@ function wheelSnapshot(chart) {
   for (const [name, p] of Object.entries(chart?.positions || {})) {
     if (typeof p?.longitude === "number") positions[name] = { longitude: p.longitude, speed: typeof p.speed === "number" ? p.speed : 0 };
   }
-  const houses = Array.isArray(chart?.houses?.cusps)
-    ? { cusps: chart.houses.cusps.slice(0, 12), ascendant: chart.houses.ascendant }
-    : null;
+  // Houses only for charts with a known birth time (not the 12:00 default).
+  const known = chartHouses(chart);
+  const houses = known ? { cusps: known.cusps, ascendant: known.ascendant } : null;
   return { positions, houses };
 }
 
