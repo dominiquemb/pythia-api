@@ -133,6 +133,7 @@ function featuredSection(point, contacts, charts, cite, names) {
   return lines.join("\n");
 }
 
+const HOUSE_SYSTEM_NAMES = { P: "Placidus", W: "Whole Sign", E: "Equal", K: "Koch", O: "Porphyry", R: "Regiomontanus", C: "Campanus" };
 const ORDINALS = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th", "9th", "10th", "11th", "12th"];
 const ANGULAR = [1, 4, 7, 10];
 
@@ -146,7 +147,8 @@ function houseSection({ labelA, labelB, chartA, chartB }) {
       lines.push(fill(library.houseUnknown, { name: houseOwner, other: planetOwner }));
       return;
     }
-    lines.push("### " + planetOwner + "’s planets in " + houseOwner + "’s houses");
+    const system = HOUSE_SYSTEM_NAMES[(houseOwner === names.a ? chartA : chartB)?.houses?.system] || "Placidus";
+    lines.push("### " + planetOwner + "’s planets in " + houseOwner + "’s houses (" + system + ")");
     if (!hasKnownTime(planetsChart)) lines.push(fill(library.moonUnknown, { name: planetOwner }));
     for (const { planet, house } of overlays) {
       const seed = planet + "|" + house + "|" + planetOwner;

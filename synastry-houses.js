@@ -24,8 +24,11 @@ function chartHouses(chart) {
   const cusps = chart?.houses?.cusps;
   if (!hasKnownTime(chart) || !Array.isArray(cusps) || cusps.length < 12 || !cusps.slice(0, 12).every(Number.isFinite)) return null;
   const twelve = cusps.slice(0, 12);
-  const ascendant = Number.isFinite(chart.houses.ascendant) ? chart.houses.ascendant : twelve[0];
-  const mc = Number.isFinite(chart.houses.mc) ? chart.houses.mc : twelve[9];
+  // In Whole Sign houses the 1st cusp is the start of the rising sign, not the Ascendant itself,
+  // so it can stand in for the Ascendant only in systems where the 1st cusp is the Ascendant.
+  const cuspIsAscendant = chart.houses.system !== "W";
+  const ascendant = Number.isFinite(chart.houses.ascendant) ? chart.houses.ascendant : cuspIsAscendant ? twelve[0] : null;
+  const mc = Number.isFinite(chart.houses.mc) ? chart.houses.mc : cuspIsAscendant ? twelve[9] : null;
   return { cusps: twelve, ascendant, mc, system: chart.houses.system || null };
 }
 
