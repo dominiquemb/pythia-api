@@ -208,9 +208,9 @@
     "12": "privacy, rest, the unconscious and what stays behind the scenes"
   },
   "houseOverlayTemplates": [
-    "{planetOwner}’s {planet} ({topic}) falls in {houseOwner}’s {ordinal} house, the part of life about {meaning}.",
-    "{planetOwner}’s {planet} ({topic}) lands in {houseOwner}’s {ordinal} house, which covers {meaning}.",
-    "In {houseOwner}’s chart, {planetOwner}’s {planet} ({topic}) sits in the {ordinal} house: {meaning}."
+    "{planetOwner}’s {planet} in {planetSign} ({topic}) falls in {houseOwner}’s {ordinal} house, which begins in {houseSign}: the part of life about {meaning}.",
+    "{planetOwner}’s {planet} in {planetSign} ({topic}) lands in {houseOwner}’s {houseSign} {ordinal} house, which covers {meaning}.",
+    "In {houseOwner}’s chart, {planetOwner}’s {planet} in {planetSign} ({topic}) sits in the {ordinal} house, on the {houseSign} cusp: {meaning}."
   ],
   "houseOverlayEffects": [
     "{houseOwner} is likely to feel {planetOwner}’s influence most in this area.",
@@ -220,5 +220,9 @@
   "angularHouseNote": "The {ordinal} house is one of the four angular houses, so this overlay tends to be noticeable.",
   "houseOverlayIntro": "House overlays show where one person’s planets fall in the other person’s houses: the parts of life each person activates for the other. They need an exact birth time, so they’re only shown for charts with a known time (charts saved at the 12:00 default are treated as unknown).",
   "houseUnknown": "{name}’s birth time isn’t known (charts saved at 12:00 are treated as unknown), so {other}’s planets can’t be placed in {name}’s houses, and {name}’s Ascendant is left out.",
-  "moonUnknown": "{name}’s Moon is left out because it moves too fast to place without a birth time."
+  "moonUnknown": "{name}’s Moon is left out because it moves too fast to place without a birth time.",
+  "houseSignNotes": {
+    "same": "Because {planetOwner}’s {planet} is in the same sign as this house’s cusp, it tends to feel at home here for {houseOwner}.",
+    "different": "{planetOwner} brings {planetSign} energy to an area {houseOwner} approaches with {houseSign} energy."
+  }
 }

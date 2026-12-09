@@ -165,7 +165,7 @@ function relationshipFocus(relationship) {
 function describeOverlays(labelA, labelB, chartA, chartB) {
   const { aInB, bInA } = houseOverlays(chartA, chartB);
   const list = (planetsOwner, housesOwner, overlays) => overlays
-    ? overlays.map((o) => `- ${planetsOwner}'s ${o.planet} in ${housesOwner}'s house ${o.house}`).join("\n")
+    ? overlays.map((o) => `- ${planetsOwner}'s ${o.planet} (${o.planetSign}) in ${housesOwner}'s house ${o.house} (cusp in ${o.houseSign})`).join("\n")
     : `- ${housesOwner}'s birth time is unknown, so ${planetsOwner}'s planets can't be placed in ${housesOwner}'s houses.`;
   return `${list(labelA, labelB, aInB)}\n${list(labelB, labelA, bInA)}`;
 }
@@ -190,7 +190,7 @@ Summary format (Markdown, about 250–350 words):
 **Challenges** – 2–3 bullets, each citing the aspect(s) behind it.
 **Tip** – one practical sentence.
 Interpret the closest listed Chiron and North Node contacts for each chart where available and cite their IDs. Use only listed inter-chart aspects for these contacts.
-Where house overlays are listed, weave the most telling ones (personal planets, angular houses 1, 4, 7, 10) into the summary as plain sentences without citation markers. Never invent houses for a chart whose birth time is unknown.
+Where house overlays are listed, weave the most telling ones (mention the planet's sign and the house's sign) (personal planets, angular houses 1, 4, 7, 10) into the summary as plain sentences without citation markers. Never invent houses for a chart whose birth time is unknown.
 
 Do not predict events, give medical, legal or financial advice, or claim certainty.
 
@@ -720,3 +720,5 @@ function httpError(status, message) {
 }
 
 module.exports = { registerSynastryRoutes, deletePhotoByUrl, revokeShares, imageType, synastryAspects, bigThree, signOf };
+// Exported for the tests in __tests__/.
+module.exports._test = { synastryAspects, wheelSnapshot, bigThree, describeChart, buildSynastryPrompt };
