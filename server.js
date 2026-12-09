@@ -269,7 +269,7 @@ async function calculateChart(
       location: formattedLocation,
       latitude: lat,
       longitude: lng,
-      inputs: { year, month, day, time, location },
+      inputs: { year, month, day, time, location, ...(includeHouses ? { houseSystem } : {}) },
     },
     positions: {},
     houses: null, // Default to null
@@ -284,7 +284,7 @@ async function calculateChart(
     }
     chartData.houses = {
       system: houseSystem,
-      ascendant: housesResult.asc,
+      ascendant: housesResult.ascendant,
       mc: housesResult.mc,
       cusps: housesResult.house.slice(0, 12),
     };
@@ -538,12 +538,15 @@ async function recalculateAllChartsOnStartup() {
 
         console.log(`Recalculating chart for event ID: ${eventId}...`);
 
+        // Keep the chart's own house system (Placidus, Whole Sign, ...) and birth time.
         const recalculatedChartData = await calculateChart(
           inputs.year,
           inputs.month,
           inputs.day,
           inputs.time,
-          inputs.location
+          inputs.location,
+          true,
+          inputs.houseSystem || data.houses?.system || "P"
         );
 
         const updateQuery =
@@ -641,7 +644,9 @@ app.put("/api/astro-event/:eventId", async (req, res) => {
     const newInputs = { ...existingData.meta.inputs, ...updatedFields };
     const newLabel = updatedFields.label || existingLabel;
 
-    const { year, month, day, time, location, houseSystem } = newInputs;
+    const { year, month, day, time, location } = newInputs;
+    // The 6th argument is "include houses"; the system comes 7th. Keep the saved system unless a new one is sent.
+    const houseSystem = updatedFields.houseSystem || existingData.meta?.inputs?.houseSystem || existingData.houses?.system || "P";
     if (!year || !month || !day || !time || !location) {
       return res.status(400).json({
         error: "Update would result in missing date, time, or location.",
@@ -653,6 +658,7 @@ app.put("/api/astro-event/:eventId", async (req, res) => {
       day,
       time,
       location,
+      true,
       houseSystem
     );
 
@@ -870,7 +876,7 @@ app.post("/api/natal-chart", async (req, res) => {
     }
 
     // Use the reusable helper to get all chart data
-    const chartData = await calculateChart(year, month, day, time, location);
+    const chartData = await calculateChart(year, month, day, time, location, true, req.body.houseSystem || "P");
 
     // ✅ ADDED: Human-readable log of the created chart
     logChartSummary(chartData, `Natal Chart Created for "${label}"`);
@@ -2164,5 +2170,6 @@ app.listen(PORT, () => {
 
   // Call the recalculation function immediately after the server starts.
   // It will run in the background and not block the server from accepting requests.
-  recalculateAllChartsOnStartup();
+  // Rewrites every saved chart, so it only runs when explicitly asked for.
+  if (process.env.RECALCULATE_CHARTS_ON_STARTUP === "true") recalculateAllChartsOnStartup();
 });

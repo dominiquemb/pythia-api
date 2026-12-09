@@ -90,7 +90,7 @@ function bigThree(chart) {
   return {
     sun: positions.Sun?.sign || signOf(positions.Sun?.longitude),
     moon: positions.Moon?.sign || signOf(positions.Moon?.longitude),
-    rising: chartHouses(chart) ? signOf(chartHouses(chart).ascendant) : null,
+    rising: chartHouses(chart) ? signOf(chartHouses(chart).ascendant ?? chartHouses(chart).cusps[0]) : null,
   };
 }
 
@@ -129,6 +129,8 @@ function synastryAspects(chartA, chartB) {
 const PROMPT_ASPECT_LIMIT = 30;
 
 // Compact chart description for the prompt: points with sign, degree and house.
+const HOUSE_SYSTEM_NAMES = { P: "Placidus", W: "Whole Sign", E: "Equal", K: "Koch", O: "Porphyry", R: "Regiomontanus", C: "Campanus" };
+
 function describeChart(chart) {
   const positions = chart?.positions || {};
   const houses = chartHouses(chart);
@@ -140,8 +142,9 @@ function describeChart(chart) {
     return `- ${name}: ${sign}${deg}${house}${retro}`;
   });
   if (houses) {
-    lines.push(`- Ascendant: ${signOf(houses.ascendant)}`);
-    lines.push(`- Midheaven: ${signOf(houses.mc)}`);
+    lines.push(`- House system: ${HOUSE_SYSTEM_NAMES[houses.system] || houses.system || "Placidus"}`);
+    lines.push(`- Ascendant: ${signOf(houses.ascendant ?? houses.cusps[0])}`);
+    if (houses.mc !== null) lines.push(`- Midheaven: ${signOf(houses.mc)}`);
   } else {
     lines.push("- Birth time unknown (or saved at the 12:00 default): ignore houses and the Ascendant for this chart.");
   }
@@ -697,7 +700,7 @@ function wheelSnapshot(chart) {
   }
   // Houses only for charts with a known birth time (not the 12:00 default).
   const known = chartHouses(chart);
-  const houses = known ? { cusps: known.cusps, ascendant: known.ascendant } : null;
+  const houses = known ? { cusps: known.cusps, ascendant: known.ascendant, system: known.system } : null;
   return { positions, houses };
 }
 
