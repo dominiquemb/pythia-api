@@ -84,6 +84,33 @@ function parseEventData(value) {
   return value;
 }
 
+// Meet people is 18+. The birth date comes from the person's own "This is me" chart:
+// meta.inputs (year/month/day) on current charts, meta.date ("YYYY-MM-DD ... UTC") on old ones.
+const MEET_MIN_AGE = 18;
+
+function chartBirthDate(chart) {
+  const inputs = chart?.meta?.inputs;
+  let year, month, day;
+  if (inputs && inputs.year && inputs.month && inputs.day) {
+    [year, month, day] = [Number(inputs.year), Number(inputs.month), Number(inputs.day)];
+  } else if (typeof chart?.meta?.date === "string") {
+    const m = chart.meta.date.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) [year, month, day] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  }
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  return { year, month, day };
+}
+
+function isAdultChart(chart, now = new Date()) {
+  const b = chartBirthDate(chart);
+  if (!b) return false;
+  let age = now.getUTCFullYear() - b.year;
+  const m = now.getUTCMonth() + 1, d = now.getUTCDate();
+  if (m < b.month || (m === b.month && d < b.day)) age -= 1;
+  return age >= MEET_MIN_AGE;
+}
+
 // Sun, Moon and Rising signs for list views.
 function bigThree(chart) {
   const positions = chart?.positions || {};
@@ -350,6 +377,14 @@ function registerSynastryRoutes(app, deps) {
     if (isPublic && (!displayName || chartEventId === null)) {
       throw httpError(400, "A public profile needs a display name and your birth chart.");
     }
+    if (isPublic) {
+      const ev = await conn.query(
+        "SELECT event_data FROM astro_event_data WHERE event_id = ? AND user_id = ?", [chartEventId, userId]
+      );
+      if (!ev.length || !isAdultChart(parseEventData(ev[0].event_data))) {
+        throw httpError(403, "Public profiles and Meet are for people 18 and over.");
+      }
+    }
 
     await conn.query(
       `INSERT INTO user_profiles (user_id, display_name, bio, looking_for, chart_event_id, is_public)
@@ -378,7 +413,10 @@ function registerSynastryRoutes(app, deps) {
         LIMIT 100`,
       params
     );
-    res.json(rows.map((row) => publicProfile(row, parseEventData(row.event_data), { includeChart: false })));
+    res.json(rows
+      .map((row) => ({ row, chart: parseEventData(row.event_data) }))
+      .filter(({ chart }) => isAdultChart(chart))
+      .map(({ row, chart }) => publicProfile(row, chart, { includeChart: false })));
   }));
 
   app.get("/api/profiles/:userId", handle(async (req, res, { userId, conn }) => {
@@ -719,6 +757,6 @@ function httpError(status, message) {
   return err;
 }
 
-module.exports = { registerSynastryRoutes, deletePhotoByUrl, revokeShares, imageType, synastryAspects, bigThree, signOf };
+module.exports = { registerSynastryRoutes, deletePhotoByUrl, revokeShares, imageType, synastryAspects, bigThree, signOf, isAdultChart, chartBirthDate };
 // Exported for the tests in __tests__/.
 module.exports._test = { synastryAspects, wheelSnapshot, bigThree, describeChart, buildSynastryPrompt };
