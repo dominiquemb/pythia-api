@@ -29,3 +29,7 @@ Thumbs.db
 
 # Ephemeris files (if large)
 ephe/
+
+# Stellium environment (see releasing/README.md)
+releasing/venv/
+__pycache__/

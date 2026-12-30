@@ -9,6 +9,7 @@ const { DateTime } = require("luxon");
 const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
 const { generateWithRetry } = require("./vertex-generation");
+const { releasingContext } = require("./zodiacal-releasing");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const { registerMeetRoutes } = require("./meet");
 const { registerSharePreview } = require("./share-preview");
@@ -1078,6 +1079,9 @@ app.post("/api/query", async (req, res) => {
       }
     }
 
+    // Real zodiacal releasing dates, only when the question is about releasing
+    const zrContext = await releasingContext(chartData, modelQuestion);
+
     const prompt = `
       You are an expert astrologer with deep knowledge of various astrological techniques including natal charts, synastry, composite charts, progressed charts, astrocartography, and zodiacal releasing.
       Analyze the following astrological data and answer the user's question based on it. Provide a thoughtful, detailed, and insightful interpretation without unnecessary flattery.
@@ -1086,6 +1090,7 @@ app.post("/api/query", async (req, res) => {
       ${finalChartDataString}
       ---
       ${additionalContext}
+      ${zrContext}
       **User's Question:**
       ${modelQuestion}
       **Your Interpretation:**
@@ -1482,6 +1487,11 @@ app.post("/api/chat", async (req, res) => {
         ? finalUserMessage
         : modelQuestion;
 
+    // Real zodiacal releasing dates, only when the question is about releasing
+    const zrContext = parsedChartData.length > 0
+      ? await releasingContext(parsedChartData, modelQuestion, modelUserMessage)
+      : "";
+
     // === 6. CALL GEMINI API ===
     const systemPrompt = parsedChartData.length > 0
       ? `
@@ -1493,6 +1503,7 @@ app.post("/api/chat", async (req, res) => {
       ---
       ${progressedContext}
       ${transitContext}
+      ${zrContext}
       **User's Question:**
       ${modelUserMessage}
       **Your Interpretation:**
