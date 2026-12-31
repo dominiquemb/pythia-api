@@ -91,6 +91,17 @@ real("a short range gives exact, personal, detailed text and is saved", async ()
   expect((await request(app).delete("/api/releasing/1").set(auth())).status).toBe(200);
 }, 30000);
 
+real("the next loosing of the bond is included even when it falls after the range", async () => {
+  // Spirit's Virgo chapter began on June 23, 2017, so its bond loosens about 17 years later.
+  const { body } = await post(setup().app, { from: "2024-03-01", to: "2025-03-01" });
+  const section = body.summary.split("## The next loosing of the bond")[1].split("## What to try")[0];
+  const date = /In your work and direction, the next big one comes on \*\*\w+ \d+, (\d{4})\*\*, when you are \d+, about \d+ years after this reading ends/.exec(section);
+  expect(Number(date[1])).toBe(2034);
+  expect(section).toMatch(/Instead of coming back round to Virgo, where the chapter began, the story jumps across to Pisces/);
+  expect(section).toMatch(/In your body, money and circumstances, /);
+  expect(section).not.toMatch(/undefined|NaN|null/);
+}, 30000);
+
 real("a whole life leaves out the shortest periods; one lot can be chosen", async () => {
   const { body } = await post(setup().app, { from: "1946-07-06", to: "2045-01-01", focus: "fortune" });
   expect(Object.keys(body.lots)).toEqual(["Fortune"]);

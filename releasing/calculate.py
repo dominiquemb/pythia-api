@@ -31,6 +31,8 @@ def one(chart, now, start, end):
         out["lots"][lot] = {"sign": e.lot_position.sign, "startSign": e.lot_sign, "fortuneSign": e.fortune_sign,
                             "l1": [row(p) for p in levels[1]], "l2": [row(p) for p in levels[2]],
                             "l3": [row(p) for p in near],
+                            # The next short turning point, even when it falls after the window.
+                            "nextShortLoosing": next((row(p) for p in levels[3] if p.is_loosing_bond and p.start >= start), None),
                             "now": [next((row(p) for p in levels[n] if p.start <= now < p.end), None) for n in (1, 2, 3)]}
     return out
 
