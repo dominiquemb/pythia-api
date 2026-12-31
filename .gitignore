@@ -37,3 +37,6 @@ __pycache__/
 # Database copies hold private user data; see scripts/backup-database.sh
 dumps/
 *.dump.sql
+
+# AI cost totals
+vertex-cost/usage.sqlite3

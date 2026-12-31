@@ -12,6 +12,7 @@ const { generateWithRetry } = require("./vertex-generation");
 const { releasingForUser } = require("./plus");
 const { registerPlusRoutes, cancelStripeFor, keepRawBody } = require("./plus-stripe");
 const { addProgressedCharts } = require("./progressed-charts");
+const { trackVertexRequest } = require("./vertex-usage");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const { registerMeetRoutes } = require("./meet");
 const { registerReleasingRoutes } = require("./releasing-report");
@@ -52,6 +53,7 @@ const DAILY_QUERY_LIMIT = Number(process.env.DAILY_QUERY_LIMIT || 60);
 
 // 3. Middleware setup
 app.use(cors()); // Enable Cross-Origin Resource Sharing for your React app
+app.use(trackVertexRequest);
 app.use(express.json({ limit: REQUEST_BODY_LIMIT, verify: keepRawBody })); // Parse larger JSON payloads for chart/chat requests
 app.use(express.urlencoded({ extended: true, limit: REQUEST_BODY_LIMIT }));
 

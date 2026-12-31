@@ -30,4 +30,7 @@ project with Vertex AI for the AI features.
 5. Save a Google service account key as `keys/service-account-key.json`. Never commit anything in `keys/`.
 6. `cd scripts && node run-migrations.js`, then `node server.js` from the main folder.
 
+AI cost emails are optional: put `{"apiKey", "from"}` for [Resend](https://resend.com) in `keys/vertex-alert-resend.json` and set
+`PYTHIA_VERTEX_USAGE_EMAIL` to your own address. Without that file no email is sent.
+
 Selling Pythia Plus is optional: `node scripts/setup-stripe.js` connects Stripe. Tests: `npx jest`.

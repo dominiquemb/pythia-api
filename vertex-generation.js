@@ -1,13 +1,19 @@
 const { setTimeout: wait } = require("node:timers/promises");
+const { beginVertexAttempt } = require("./vertex-usage");
 
 const busyMessage = "Pythia’s reading service is busy right now. Please try again in a moment.";
 
 async function generateWithRetry(client, url, data, sleep = wait) {
   for (let attempt = 0; ; attempt++) {
+    const finishUsage = beginVertexAttempt(url);
     try {
-      return await client.request({ url, method: "POST", data });
+      const response = await client.request({ url, method: "POST", data });
+      finishUsage(response.status, response.data?.usageMetadata, false);
+      return response;
     } catch (error) {
-      if ((error?.response?.status ?? error?.status) !== 429) throw error;
+      const status = error?.response?.status ?? error?.status;
+      finishUsage(status, undefined, true);
+      if (status !== 429) throw error;
 
       const retryAfter = error.response?.headers;
       const hint = retryAfter?.get?.("retry-after") ?? retryAfter?.["retry-after"];
