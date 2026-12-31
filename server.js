@@ -9,7 +9,7 @@ const { DateTime } = require("luxon");
 const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
 const { generateWithRetry } = require("./vertex-generation");
-const { releasingContext } = require("./zodiacal-releasing");
+const { releasingForUser } = require("./plus");
 const { addProgressedCharts } = require("./progressed-charts");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const { registerMeetRoutes } = require("./meet");
@@ -1055,8 +1055,8 @@ app.post("/api/query", async (req, res) => {
       }
     }
 
-    // Real zodiacal releasing dates, only when the question is about releasing
-    const zrContext = await releasingContext(chartData, modelQuestion);
+    // Real zodiacal releasing dates for Plus members, only when the question is about releasing
+    const zrContext = await releasingForUser(conn, userId, chartData, modelQuestion);
 
     const prompt = `
       You are an expert astrologer with deep knowledge of various astrological techniques including natal charts, synastry, composite charts, progressed charts, astrocartography, and zodiacal releasing.
@@ -1428,9 +1428,9 @@ app.post("/api/chat", async (req, res) => {
         ? finalUserMessage
         : modelQuestion;
 
-    // Real zodiacal releasing dates, only when the question is about releasing
+    // Real zodiacal releasing dates for Plus members, only when the question is about releasing
     const zrContext = parsedChartData.length > 0
-      ? await releasingContext(parsedChartData, modelQuestion, modelUserMessage)
+      ? await releasingForUser(conn, userId, parsedChartData, modelQuestion, modelUserMessage)
       : "";
 
     // === 6. CALL GEMINI API ===
@@ -2071,6 +2071,7 @@ app.delete("/api/account", async (req, res) => {
       "user_query_stats",
       "user_profiles",
       "synastry_summaries",
+      "plus_members",
     ]) {
       const result = await conn.query(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
       counts[table] = result.affectedRows;
