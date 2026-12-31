@@ -1,4 +1,6 @@
 {
+  "license": "AGPL-3.0-only",
+  "private": true,
   "scripts": {
     "prepare": "husky",
     "migrate": "node scripts/run-migrations.js",
