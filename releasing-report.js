@@ -192,7 +192,7 @@ function busyness(p, voice) {
     const place = p.fromFortune === 1 ? "holds your Lot of Fortune" : `is the ${ORDINAL[p.fromFortune]} sign from your Lot of Fortune`;
     text.push(voice.vary("angle", [
       `Because ${p.sign} ${place}, ${lower(meaning)}`,
-      `${p.sign} also ${place}. ${meaning}`,
+      `In your chart, ${p.sign} ${place}. ${meaning}`,
       `${p.sign} ${place}, so ${lower(meaning)}`,
     ]));
   }
