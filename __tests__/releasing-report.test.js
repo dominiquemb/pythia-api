@@ -67,26 +67,22 @@ real("a short range gives exact, personal, detailed text and is saved", async ()
   const { app, rows } = setup();
   const { status, body } = await post(app);
   expect(status).toBe(200);
-  expect(body.summary).toMatch(/The long chapter: you and your identity\n\*\*October 1, 1998 to June 23, 2017/);
-  expect(body.summary).toMatch(/Leo chapter \(L1\), your 1st house/);
-  expect(body.summary).toMatch(/\(.*turning point.*\)\n\*\*January 30, 2016 to /);
+  expect(body.summary).toMatch(/### The long chapter: your image and sense of self\n\nThis is a Leo chapter, running from October 1, 1998 to June 23, 2017/);
+  expect(body.summary).toMatch(/Leo is the 1st house/);
+  expect(body.summary).toMatch(/### Partners and one-to-one relationships: January 30, 2016 to [^]*?loosing of the bond/);
   expect(body.lots.Spirit.l3.length).toBeGreaterThan(5);
   expect(body.lots.Spirit.l3.every((p) => p.end > "2015-01-01" && p.start < "2017-12-31")).toBe(true);
   expect(body.keyDates).toContainEqual({ lot: "Spirit", level: 1, sign: "Leo", start: "1998-10-01", end: "2017-06-23", kind: "peak", note: "You and your identity" });
   expect(body.keyDates).toContainEqual(expect.objectContaining({ lot: "Spirit", level: 1, sign: "Virgo", start: "2017-06-23", kind: "chapter" }));
   expect(body.summary).not.toMatch(/undefined|NaN|null|\ba (Aries|Aquarius)|, Sun,|bond of the bond/);
-  expect(body.summary).toMatch(/## In short[^]*## Dates to circle[^]*## Work and direction[^]*A few weeks at a time[^]*## Body, money and circumstances[^]*## What the astrology words mean/);
+  expect(body.summary).toMatch(/## Overview[^]*## Work and direction[^]*A few weeks at a time[^]*## Body, money and circumstances[^]*## When both sides are busy[^]*## What to try/);
   expect(body.lots.Spirit.l3.every((p) => /\.$/.test(p.note))).toBe(true);
-  // Plain words first: outside the italic lines and the glossary, no unexplained jargon.
-  const plain = body.summary.split("## What the astrology words mean")[0].replace(/(?<!\*)\*(?!\*)[^*\n]+\*(?!\*)/g, "");
-  expect(plain).not.toMatch(/\b(Lot of|L[123]|\d+(st|nd|rd|th)|loosing|angular|sextile|retrograde|ruler)\b/);
-  // Every "X from Spirit, Y from Fortune" is followed by what it means.
-  const pairs = body.summary.match(/\*\w+ from Spirit, \w+ from Fortune\.\*\n.*\n.*\n.*/g);
-  expect(pairs.length).toBeGreaterThan(0);
-  for (const line of pairs) expect(line).toMatch(/\*\*What this means:\*\* Your work and choices \(Spirit\) are in an? \w+ period.* stands for .*\nYour body, money and circumstances \(Fortune\) are in an? \w+ period.*\n\*\*Together:\*\* \w/);
-  // Astrology terms are explained where they appear.
-  const italics = body.summary.split("## What the astrology words mean")[0].match(/(?<!\*)\*(?!\*)[^*\n]+\*(?!\*)/g);
-  for (const line of italics) for (const term of line.match(/\d+(st|nd|rd|th) from Fortune(, an? \w+ period)?|loosing of the bond|(Venus|Jupiter|Mars|Saturn) (trine|sextile|square|opposite)/g) || []) expect(line).toContain(`${term} (`);
+  // Reads as prose, like the synastry reports: no labelled fragments, technical lines or coded levels.
+  expect(body.summary).not.toMatch(/In astrology terms|\*\*(The mood|Try this|Watch out for|Last time)|\bL[123]\b|\(L|\.\.|\. [a-z]/);
+  // Wordings take turns, so no sentence comes up again and again.
+  const sentences = body.summary.split(/(?<=[.?!])\s+/).filter((x) => x.length > 60);
+  const counts = sentences.reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
+  expect([...counts].filter(([, n]) => n > 2)).toEqual([]);
   expect(rows).toHaveLength(1);
   const list = await request(app).get("/api/releasing").set(auth());
   expect(list.body.reports[0]).toMatchObject({ id: 1, label: "George", from: "2015-01-01", to: "2017-12-31", readingSource: "library" });
