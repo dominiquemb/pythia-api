@@ -378,4 +378,4 @@ function registerHoroscopeRoutes(app, { pool, supabase, getVertexClient, getVert
   }));
 }
 
-module.exports = { registerHoroscopeRoutes, createHandler, calculate, libraryReport, highlights, prepare, dates, brief, own, does, phrase, httpError, capital, list, MONTHS, readTimeZone, birthDate };
+module.exports = { YEARS, registerHoroscopeRoutes, createHandler, calculate, libraryReport, highlights, prepare, dates, brief, own, does, phrase, httpError, capital, list, MONTHS, readTimeZone, birthDate };

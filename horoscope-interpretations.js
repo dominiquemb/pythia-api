@@ -290,4 +290,31 @@ const glossary = [
   ["Progressed Moon", "a slow, symbolic Moon that changes sign about every two and a half years and describes your inner weather."],
 ];
 
-module.exports = { points, verbs, transits, briefs, houses, rulers, moods, background, retrogrades, glossary };
+/** The quick planets reaching a point in the birth chart: easy contacts, then testing ones. */
+const quick = {
+  Sun: {
+    Sun: ["you feel like yourself, and other people notice", "you may want recognition more than advice"], Moon: ["you feel at ease with the people close to you", "what you want and what you feel don’t quite agree"],
+    Mercury: ["you explain yourself well", "you may take a remark too personally"], Venus: ["you are good company and easy to like", "you want treats and compliments, so keep an eye on spending"],
+    Mars: ["you have energy to spare", "someone may test your patience"], Jupiter: ["a generous mood opens a door", "it is easy to overdo things"],
+    Saturn: ["patient work gets noticed", "a duty weighs a little more than usual"], ASC: ["you make a strong first impression", "other people’s needs compete with yours"], MC: ["your work is in the spotlight", "work and private life want you at the same time"],
+  },
+  Mercury: {
+    Sun: ["it is easy to say what you mean", "too many opinions can wear you out"], Moon: ["you can put a feeling into words", "a worry may talk louder than it should"],
+    Mercury: ["your thinking is quick and clear", "messages can cross, so check them twice"], Venus: ["a kind message goes a long way", "small talk can hide what really needs saying"],
+    Mars: ["you argue your case well", "words come out sharper than you intend"], Jupiter: ["good news or a good idea arrives", "you may promise more than you can deliver"],
+    Saturn: ["you can finish the paperwork", "an answer may be slow or strict"], ASC: ["people want to talk to you", "a conversation needs more listening than usual"], MC: ["a talk about work goes well", "a decision at work needs a second look"],
+  },
+  Venus: {
+    Sun: ["affection and compliments come your way", "pleasing everyone gets tiring"], Moon: ["home and company feel warm", "you may want more reassurance than usual"],
+    Mercury: ["charming words come easily", "you may smooth over something that needs saying"], Venus: ["love and pleasure are easy to find", "your taste and your budget disagree"],
+    Mars: ["attraction is strong", "desire and patience pull in different directions"], Jupiter: ["there is something to celebrate", "one treat leads to another"],
+    Saturn: ["loyalty means more than excitement", "someone may seem distant, so don’t assume the worst"], ASC: ["you look good and feel welcome", "a compromise with someone close is needed"], MC: ["people at work warm to you", "it is hard to please both your boss and your loved ones"],
+  },
+  Mars: {
+    Sun: ["you get things done", "tempers are short, including yours"], Moon: ["you stand up for the people you love", "feelings can boil over at home"],
+    Mercury: ["you decide quickly and well", "arguments start easily, so count to ten"], Venus: ["you go after what you like", "passion and irritation sit close together"],
+    Mars: ["your energy is high and well aimed", "frustration needs a physical outlet"], Jupiter: ["a bold move pays off", "you may take on too much at once"],
+    Saturn: ["steady effort beats a tough task", "progress feels blocked, so work around it"], ASC: ["you are brave and direct", "you may push, or feel pushed"], MC: ["you can win something at work", "a clash over who decides is possible"],
+  },
+};
+module.exports = { points, verbs, transits, briefs, quick, houses, rulers, moods, background, retrogrades, glossary };

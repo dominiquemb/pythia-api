@@ -62,7 +62,7 @@ const CHARTS = [["1990-03-14T08:25", 48.85, 2.35, true], ["1946-07-06T11:26", 41
 real("every month reads as clean prose for different charts", async () => {
   const months = ["2026-12", "2027-01", "2027-02", "2027-06", "2027-08", "2027-10"];
   const texts = await Promise.all(CHARTS.flatMap(([utc, lat, lng, timeKnown], i) => months.filter((_, m) => (m + i) % 2 === 0 || m < 2).map(async (month) =>
-    [month, monthlyReport("Ana", await calculate({ year: Number(month.slice(0, 4)), month, timeZone: "Europe/Paris", born: utc.slice(0, 10), utc, lat, lng, timeKnown }), month)])));
+    [month, monthlyReport("Ana", await calculate({ year: Number(month.slice(0, 4)), quick: month, timeZone: "Europe/Paris", born: utc.slice(0, 10), utc, lat, lng, timeKnown }), month)])));
   for (const [, text] of texts) {
     expect(text).not.toMatch(/undefined|NaN|null|\[object|\.\.|\. [a-z]|  |,,| ,|\bMC\b|\bASC\b/);
     expect(text.match(/^## /gm)).toHaveLength(7);

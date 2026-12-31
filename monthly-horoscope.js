@@ -5,6 +5,8 @@ const houseNames = require("./releasing-interpretations.json").houses;
 const { hasKnownTime } = require("./synastry-houses");
 const { createVoice, safeName } = require("./releasing-report");
 const { createHandler, calculate, prepare, dates, brief, own, does, phrase, httpError, capital, list, MONTHS, readTimeZone, birthDate } = require("./horoscope-report");
+const { calendarOf, quickKind } = require("./horoscope-calendar");
+const { quick } = library;
 
 /** What Venus brings to each house, for the part about love. */
 const venus = {
@@ -32,34 +34,6 @@ const mercury = {
   11: "Friends and groups bring useful news. Share your plans and let people help.", 12: "Think before you speak, and keep a notebook. Some thoughts need to stay private a little longer.",
 };
 
-/** The quick planets reaching a point in the birth chart: easy contacts, then testing ones. */
-const quick = {
-  Sun: {
-    Sun: ["you feel like yourself, and other people notice", "you may want recognition more than advice"], Moon: ["you feel at ease with the people close to you", "what you want and what you feel don’t quite agree"],
-    Mercury: ["you explain yourself well", "you may take a remark too personally"], Venus: ["you are good company and easy to like", "you want treats and compliments, so keep an eye on spending"],
-    Mars: ["you have energy to spare", "someone may test your patience"], Jupiter: ["a generous mood opens a door", "it is easy to overdo things"],
-    Saturn: ["patient work gets noticed", "a duty weighs a little more than usual"], ASC: ["you make a strong first impression", "other people’s needs compete with yours"], MC: ["your work is in the spotlight", "work and private life want you at the same time"],
-  },
-  Mercury: {
-    Sun: ["it is easy to say what you mean", "too many opinions can wear you out"], Moon: ["you can put a feeling into words", "a worry may talk louder than it should"],
-    Mercury: ["your thinking is quick and clear", "messages can cross, so check them twice"], Venus: ["a kind message goes a long way", "small talk can hide what really needs saying"],
-    Mars: ["you argue your case well", "words come out sharper than you intend"], Jupiter: ["good news or a good idea arrives", "you may promise more than you can deliver"],
-    Saturn: ["you can finish the paperwork", "an answer may be slow or strict"], ASC: ["people want to talk to you", "a conversation needs more listening than usual"], MC: ["a talk about work goes well", "a decision at work needs a second look"],
-  },
-  Venus: {
-    Sun: ["affection and compliments come your way", "pleasing everyone gets tiring"], Moon: ["home and company feel warm", "you may want more reassurance than usual"],
-    Mercury: ["charming words come easily", "you may smooth over something that needs saying"], Venus: ["love and pleasure are easy to find", "your taste and your budget disagree"],
-    Mars: ["attraction is strong", "desire and patience pull in different directions"], Jupiter: ["there is something to celebrate", "one treat leads to another"],
-    Saturn: ["loyalty means more than excitement", "someone may seem distant, so don’t assume the worst"], ASC: ["you look good and feel welcome", "a compromise with someone close is needed"], MC: ["people at work warm to you", "it is hard to please both your boss and your loved ones"],
-  },
-  Mars: {
-    Sun: ["you get things done", "tempers are short, including yours"], Moon: ["you stand up for the people you love", "feelings can boil over at home"],
-    Mercury: ["you decide quickly and well", "arguments start easily, so count to ten"], Venus: ["you go after what you like", "passion and irritation sit close together"],
-    Mars: ["your energy is high and well aimed", "frustration needs a physical outlet"], Jupiter: ["a bold move pays off", "you may take on too much at once"],
-    Saturn: ["steady effort beats a tough task", "progress feels blocked, so work around it"], ASC: ["you are brave and direct", "you may push, or feel pushed"], MC: ["you can win something at work", "a clash over who decides is possible"],
-  },
-};
-const quickKind = (t) => (t.aspect === "trine" || (t.aspect === "conjunction" && t.planet !== "Mars") ? 0 : 1);
 const POINT_WEIGHT = { Sun: 5, Moon: 5, ASC: 4, Venus: 4, MC: 3.5, Mars: 3, Mercury: 3, Jupiter: 2, Saturn: 2 };
 const PLANET_WEIGHT = { Mars: 1.6, Venus: 1.4, Sun: 1.3, Mercury: 1 };
 
@@ -112,7 +86,7 @@ function monthlyReport(name, chart, month) {
     const best = chart.quick.filter((t) => inWeek(t.date)).map((t) => ({ ...t, w: POINT_WEIGHT[t.point] * PLANET_WEIGHT[t.planet] * (t.aspect === "conjunction" ? 1.4 : 1) })).sort((x, y) => y.w - x.w)
       .filter((t) => !seen.has(t.planet) && seen.add(t.planet)).slice(0, 3);
     for (const t of best) {
-      const text = quick[t.planet][t.point][quickKind(t)], place = t.point === t.planet ? `its own place in your birth chart` : own(t);
+      const text = quick[t.planet][t.point][quickKind(t) === "easy" ? 0 : 1], place = t.point === t.planet ? `its own place in your birth chart` : own(t);
       const planet = t.planet === "Sun" ? "the Sun" : t.planet;
       rows.push({ date: t.date, text: voice.vary("quick", [`Around ${when.day(t.date)}, ${text}, as ${planet} reaches ${place}.`, `${capital(planet)} meets ${place} around ${when.day(t.date)}, and ${text}.`, `With ${planet} at ${place}, ${text} around ${when.day(t.date)}.`]) });
     }
@@ -162,8 +136,8 @@ function registerMonthlyHoroscopeRoutes(app, { pool, supabase, now = () => new D
     const { latitude: lat, longitude: lng } = natal.meta;
     // Without a birth time or place the houses are counted from the Sun's sign, as in a newspaper horoscope.
     const timeKnown = hasKnownTime(natal) && Number.isFinite(lat) && Number.isFinite(lng);
-    const chart = await calculate({ utc, born, lat: timeKnown ? lat : 0, lng: timeKnown ? lng : 0, timeKnown, timeZone, year: Number(month.slice(0, 4)), month });
-    res.json({ eventId, label: event.label, month, title: `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`, timeKnown, sunSign: chart.natal.Sun.sign, summary: monthlyReport(safeName(event.label), chart, month) });
+    const chart = await calculate({ utc, born, lat: timeKnown ? lat : 0, lng: timeKnown ? lng : 0, timeKnown, timeZone, year: Number(month.slice(0, 4)), quick: month });
+    res.json({ eventId, label: event.label, month, title: `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`, timeKnown, sunSign: chart.natal.Sun.sign, calendar: calendarOf(chart, month), summary: monthlyReport(safeName(event.label), chart, month) });
   }));
 }
 

@@ -6,8 +6,8 @@ A separate program: reads JSON on stdin and writes JSON on stdout.
   in:  {"year": 2027, "timeZone": "Europe/Paris", "utc": "1990-03-14T08:25:00", "born": "1990-03-14", "lat": 48.85, "lng": 2.35}
   out: {"sect", "ascendant", "natal", "birthday", "profections", "places", "transits", "eclipses", "moons", "retrogrades",
         "progressedMoon", "birthdayMoon"}
-Two optional inputs serve the monthly horoscope: "month" ("2027-01") adds "quick", the days faster planets reach
-the birth chart that month, and "timeKnown": false counts houses from the Sun's sign and leaves out what needs a birth time.
+Two optional inputs serve the monthly horoscope: "quick" (a month such as "2027-01", or "2027") adds the days
+faster planets reach the birth chart in that time, and "timeKnown": false counts houses from the Sun's sign and leaves out what needs a birth time.
 Dates are local to timeZone. Houses are whole signs counted from the Ascendant, as in the releasing reports.
 """
 import json
@@ -48,10 +48,11 @@ def longitude(body, jd):
     return swe.calc_ut(jd, body, swe.FLG_SWIEPH)[0][0]
 
 
-def quick(natal, points, month, zone):
-    """The days in one month when the Sun, Mercury, Venus and Mars reach a point in the birth chart."""
-    start = date.fromisoformat(month + "-01")
-    days = [start + timedelta(days=i) for i in range(-1, 32)]
+def quick(natal, points, period, zone):
+    """The days in one month or year when the Sun, Mercury, Venus and Mars reach a point in the birth chart."""
+    whole_year = len(period) == 4
+    start = date.fromisoformat(period + ("-01-01" if whole_year else "-01"))
+    days = [start + timedelta(days=i) for i in range(-1, 367 if whole_year else 32)]
     found = []
     for planet, body in QUICK.items():
         path = [longitude(body, julian(d, zone)) for d in days]
@@ -62,7 +63,7 @@ def quick(natal, points, month, zone):
                     for i in range(len(off) - 1):
                         if off[i] * off[i + 1] <= 0 and abs(off[i] - off[i + 1]) < 5:
                             day = days[i] if abs(off[i]) < abs(off[i + 1]) else days[i + 1]
-                            if str(day).startswith(month):
+                            if str(day).startswith(period):
                                 found.append({"date": str(day), "planet": planet, "point": point, "aspect": ASPECTS[angle]})
     return sorted(found, key=lambda x: x["date"])
 
@@ -179,7 +180,7 @@ def main():
         "places": places(days, zone, first, last, house),
         "transits": transits(natal, points, days, zone, first, last),
         "eclipses": eclipses(natal, points, zone, first, last, house),
-        "quick": quick(natal, points, data["month"], zone) if data.get("month") else [],
+        "quick": quick(natal, points, data["quick"], zone) if data.get("quick") else [],
         "moons": [{"date": str(m.date), "phase": m.phase, "sign": m.sign, "house": (SIGNS.index(m.sign) - rising) % 12 + 1}
                   for m in find_lunations(chart, first, last, data["timeZone"])],
         "retrogrades": [{"planet": r.planet, "start": str(r.station_retrograde), "end": str(r.station_direct),

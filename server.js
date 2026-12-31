@@ -19,6 +19,7 @@ const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./sy
 const { registerMeetRoutes } = require("./meet");
 const { registerReleasingRoutes } = require("./releasing-report");
 const { registerHoroscopeRoutes } = require("./horoscope-report");
+const { registerHoroscopeCalendarRoutes } = require("./horoscope-calendar");
 const { registerMonthlyHoroscopeRoutes } = require("./monthly-horoscope");
 const { registerSharePreview } = require("./share-preview");
 const path = require("path");
@@ -2145,6 +2146,9 @@ registerHoroscopeRoutes(app, {
 
 // 8c6. Monthly horoscopes, free for everyone signed in (see monthly-horoscope.js)
 registerMonthlyHoroscopeRoutes(app, { pool, supabase });
+
+// 8c7. The transit calendar beside a yearly horoscope (see horoscope-calendar.js)
+registerHoroscopeCalendarRoutes(app, { pool, supabase });
 
 // 8d. Link previews for shared comparisons (see share-preview.js)
 registerSharePreview(app, { pool });
