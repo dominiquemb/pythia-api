@@ -7,6 +7,7 @@ const { createVoice, safeName } = require("./releasing-report");
 const { createHandler, calculate, prepare, dates, brief, own, does, phrase, httpError, capital, list, MONTHS, readTimeZone, birthDate } = require("./horoscope-report");
 const { calendarOf, quickKind } = require("./horoscope-calendar");
 const { quick } = library;
+const more = require("./monthly-interpretations");
 
 /** What Venus brings to each house, for the part about love. */
 const venus = {
@@ -38,9 +39,54 @@ const POINT_WEIGHT = { Sun: 5, Moon: 5, ASC: 4, Venus: 4, MC: 3.5, Mars: 3, Merc
 const PLANET_WEIGHT = { Mars: 1.6, Venus: 1.4, Sun: 1.3, Mercury: 1 };
 
 /** Where a planet is during the month, one sentence per house it visits. */
-function visits(chart, planet, first, last, { when }, write) {
+function visits(chart, planet, first, last, { when }, write, between = " ") {
   const spells = chart.places[planet].filter((s) => s.end >= first && s.start <= last).filter((s, i, all) => !i || s.house !== all[i - 1].house);
-  return spells.map((s, i) => (i ? `From ${when.day(s.start)}, ${planet} moves on to ${phrase(s.house)}. ` : `${planet} is ${spells.length > 1 ? "first " : ""}in the part of your chart about ${phrase(s.house)}. `) + write(s.house)).join(" ");
+  return spells.map((s, i) => (i ? `From ${when.day(s.start)}, ${planet} moves on to ${phrase(s.house)}. ` : `${planet} is ${spells.length > 1 ? "first " : ""}in the part of your chart about ${phrase(s.house)}. `) + write(s.house)).join(between);
+}
+
+/** Money and work: whatever passes through those houses this month, in order of date. */
+function moneyAndWork(chart, first, last, { when, voice }) {
+  const rows = ["Sun", "Mercury", "Venus", "Mars"].flatMap((planet) => chart.places[planet]
+    .filter((s) => more.work[s.house] && s.end >= first && s.start <= last)
+    .map((s) => ({ planet, ...s, from: s.start > first ? s.start : first })))
+    .filter((s, i, all) => all.findIndex((x) => x.planet === s.planet && x.house === s.house) === i)
+    .sort((a, b) => a.from.localeCompare(b.from));
+  if (!rows.length) return more.quietWork;
+  return rows.map((s) => {
+    const time = s.start > first ? `from ${when.day(s.start)}` : s.end < last ? `until ${when.day(s.end)}` : "all month";
+    const planet = s.planet === "Sun" ? "the Sun" : s.planet, text = more.work[s.house][s.planet];
+    return voice.vary("work", [`${capital(time)}, ${planet} is moving through ${phrase(s.house)}, and ${text}`, `With ${planet} in ${phrase(s.house)} ${time}, ${text}`]);
+  }).join(" ");
+}
+
+/** The new and full moons, with something to begin or to look at. */
+function moonsOf(chart, inMonth, { when, voice }) {
+  return chart.moons.filter((m) => inMonth(m.date)).map((m) => {
+    const e = chart.eclipses.find((x) => x.date === m.date), isNew = m.phase === "new";
+    const what = e ? `${capital(e.kind)} ${e.body} eclipse` : `${capital(m.phase)} moon`;
+    const meaning = e ? "An eclipse is a new or full moon with extra force, so its effects can take months to unfold."
+      : isNew ? "A new moon is the start of a cycle and a natural time to begin." : "A full moon is the high point of a cycle, when things show themselves.";
+    const told = voice.told.has(meaning) ? "" : `${meaning} `;
+    voice.told.add(meaning);
+    return `### ${what} in ${m.sign}, ${when.day(m.date)}\n\nThis one falls in the part of your chart about ${phrase(m.house)}. ${told}${isNew ? more.newMoon[m.house] : more.fullMoon[m.house]}`;
+  }).join("\n\n");
+}
+
+/** The days that suit something in particular, and the ones to take gently. */
+function bestDays(chart, title) {
+  const easy = chart.quick.filter((t) => quickKind(t) === "easy"), hard = chart.quick.filter((t) => quickKind(t) === "hard");
+  const days = (rows, most) => [...new Set(rows.map((t) => Number(t.date.slice(8))))].sort((a, b) => a - b).slice(0, most);
+  const good = [
+    ["Love and good company", (t) => t.planet === "Venus" || t.point === "Venus"],
+    ["Conversations, messages and paperwork", (t) => t.planet === "Mercury" || t.point === "Mercury"],
+    ["Work and being noticed", (t) => t.point === "MC" || (t.planet === "Sun" && ["Sun", "Saturn", "Jupiter"].includes(t.point))],
+    ["Energy and courage", (t) => t.planet === "Mars" || t.point === "Mars"],
+    ["Home, family and feelings", (t) => t.point === "Moon"],
+  ].map(([label, fits]) => [label, days(easy.filter(fits), 5)]);
+  const taken = new Set(good.flatMap(([, d]) => d));
+  const strain = days(hard.filter((t) => t.planet === "Mars" || t.point === "Mars" || ["Sun", "Moon", "Saturn"].includes(t.point)), 31).filter((d) => !taken.has(d)).slice(0, 5);
+  const rows = [...good, ["Take it gently", strain]].filter(([, d]) => d.length).map(([label, d]) => `- **${label}:** ${title} ${list(d.map(String))}.`);
+  return rows.length ? rows.join("\n") : "No day stands out this month, so choose the ones that suit you.";
 }
 
 function monthlyReport(name, chart, month) {
@@ -53,7 +99,7 @@ function monthlyReport(name, chart, month) {
 
   // The slow influences under way this month, strongest first; one that peaks this month comes before one that doesn't.
   const slow = prepare(chart).map((t) => ({ ...t, now: t.windows.find(([a, b]) => a <= last && b >= first), peaks: t.exact.filter(inMonth) }))
-    .filter((t) => t.now).sort((a, b) => b.weight * (b.peaks.length ? 2 : 1) - a.weight * (a.peaks.length ? 2 : 1)).slice(0, 3);
+    .filter((t) => t.now).sort((a, b) => b.weight * (b.peaks.length ? 2 : 1) - a.weight * (a.peaks.length ? 2 : 1)).slice(0, 5);
   const mood = slow.reduce((sum, t) => sum + (t.kind === "easy" ? t.weight : -t.weight), 0);
 
   const sun = chart.places.Sun.find((s) => s.start <= iso(10) && s.end >= iso(10)), next = chart.places.Sun[chart.places.Sun.indexOf(sun) + 1];
@@ -63,12 +109,22 @@ function monthlyReport(name, chart, month) {
       : mood < -6 ? "The longer influences on your chart ask for patience, so keep your plans realistic and leave room to rest."
         : "The longer influences on your chart are mixed. Some doors open easily and others need a second try.");
 
+  const theme = chart.profections.find((p) => p.start <= last && p.end >= first && p.end >= last) || chart.profections.at(-1);
+  const turns = inMonth(chart.birthday);
+  glance.push(`${turns ? `On your birthday, ${when.day(chart.birthday)}, the theme of your whole year changes to` : "All of this sits inside the theme of your whole year, which is"} ${phrase(theme.house)}. ${library.rulers[theme.ruler].replace(" is in charge", " looks after that year")}`);
+
+  const why = (t) => {
+    const place = t.point === t.planet ? `the place ${t.planet} held when you were born` : own(t);
+    if (voice.told.has(t.aspect)) return voice.vary("why", [`The astrology behind it is ${t.planet} in ${t.aspect} to ${place}.`, `It comes from a ${t.aspect} between ${t.planet} and ${place}.`]);
+    voice.told.add(t.aspect);
+    return `Astrologers call this ${t.planet} in ${t.aspect} to ${place}, ${more.angles[t.aspect]}.`;
+  };
   const lasting = (t) => {
     const [a, b] = t.now;
     const span = a >= first && b <= last ? when.window([a, b]) : a >= first ? `from ${when.day(a)} until ${when.day(b)}` : b <= last ? `until ${when.day(b)}` : `all month and lasts until ${when.day(b)}`;
     return `This is active ${span}${t.peaks.length ? `. It is strongest around ${list(t.peaks.map(when.day))}` : ""}.`;
   };
-  const shaping = slow.length ? slow.map((t) => `### ${does(t, voice)}\n\n${lasting(t)} ${library.transits[t.planet][t.point][t.kind]}`).join("\n\n")
+  const shaping = slow.length ? slow.map((t) => `### ${does(t, voice)}\n\n${lasting(t)} ${library.transits[t.planet][t.point][t.kind]} ${why(t)}`).join("\n\n")
     : "No slow planet makes a strong contact with your birth chart this month. The days belong to smaller, quicker influences, which you’ll find week by week below.";
 
   const retro = chart.retrogrades.filter((r) => r.start <= last && r.end >= first)
@@ -82,13 +138,15 @@ function monthlyReport(name, chart, month) {
     for (const e of chart.eclipses.filter((x) => inWeek(x.date))) rows.push({ date: e.date, text: `The ${e.kind} ${e.body} eclipse on ${when.day(e.date)} draws attention to ${phrase(e.house)}${e.touches.length ? ", and it touches your own chart, so you are likely to notice it" : ""}. ${e.kind === "penumbral" ? "It is a faint one, felt as a change of mood more than an event." : e.body === "solar" ? "Something new can begin here." : "Something can come to a head here."}` });
     for (const m of chart.moons.filter((x) => inWeek(x.date) && !chart.eclipses.some((e) => e.date === x.date))) rows.push({ date: m.date, text: m.phase === "new"
       ? `The new moon on ${when.day(m.date)} is a good moment to ${library.houses[m.house].new}.` : `The full moon on ${when.day(m.date)} ${library.houses[m.house].full}.` });
-    const seen = new Set();
+    const seen = new Map();
     const best = chart.quick.filter((t) => inWeek(t.date)).map((t) => ({ ...t, w: POINT_WEIGHT[t.point] * PLANET_WEIGHT[t.planet] * (t.aspect === "conjunction" ? 1.4 : 1) })).sort((x, y) => y.w - x.w)
-      .filter((t) => !seen.has(t.planet) && seen.add(t.planet)).slice(0, 3);
+      .filter((t) => { const n = seen.get(t.planet) || 0; seen.set(t.planet, n + 1); return n < 2; }).slice(0, 4);
     for (const t of best) {
       const text = quick[t.planet][t.point][quickKind(t) === "easy" ? 0 : 1], place = t.point === t.planet ? `its own place in your birth chart` : own(t);
       const planet = t.planet === "Sun" ? "the Sun" : t.planet;
-      rows.push({ date: t.date, text: voice.vary("quick", [`Around ${when.day(t.date)}, ${text}, as ${planet} reaches ${place}.`, `${capital(planet)} meets ${place} around ${when.day(t.date)}, and ${text}.`, `With ${planet} at ${place}, ${text} around ${when.day(t.date)}.`]) });
+      const tip = more.tips[t.planet][t.point][quickKind(t) === "easy" ? 0 : 1], advice = voice.told.has(tip) ? "" : ` ${tip}`;
+      voice.told.add(tip);
+      rows.push({ date: t.date, text: voice.vary("quick", [`Around ${when.day(t.date)}, ${text}, as ${planet} reaches ${place}.`, `${capital(planet)} meets ${place} around ${when.day(t.date)}, and ${text}.`, `With ${planet} at ${place}, ${text} around ${when.day(t.date)}.`]) + advice });
     }
     rows.sort((x, y) => x.date.localeCompare(y.date));
     return `### ${title} ${a} to ${b}\n\n${rows.length ? rows.map((r) => r.text).join(" ") : "A quiet week. Use it to catch up, or to rest."}`;
@@ -103,10 +161,13 @@ function monthlyReport(name, chart, month) {
   return [
     `## ${title} at a glance\n\n${name}, here is your month. ${glance.join(" ")}`,
     `## What is shaping your month\n\n${shaping}`,
-    `## Love and company\n\n${visits(chart, "Venus", first, last, ctx, (h) => venus[h])}${about("Venus")}`,
-    `## Energy and work\n\n${visits(chart, "Mars", first, last, ctx, (h) => `${capital(library.houses[h].Mars)}.`)}${about("Mars")}`,
+    `## Love and company\n\n${visits(chart, "Venus", first, last, ctx, (h) => `${venus[h]} ${more.love[h]}`, "\n\n")}${about("Venus")}`,
+    `## Energy and drive\n\n${visits(chart, "Mars", first, last, ctx, (h) => `${capital(library.houses[h].Mars)}. ${more.drive[h]}`)}${about("Mars")}`,
+    `## Money and work\n\n${moneyAndWork(chart, first, last, ctx)}`,
     `## Messages and plans\n\n${visits(chart, "Mercury", first, last, ctx, (h) => mercury[h])}${about("Mercury")}`,
+    `## The new and full moons\n\n${moonsOf(chart, inMonth, ctx)}`,
     `## Week by week\n\n${weeks.join("\n\n")}`,
+    `## Good days and gentle days\n\n${bestDays(chart, title)}`,
     `## Dates to circle\n\n${circle.join("\n")}\n\nA horoscope describes tendencies and good moments, not fixed events. What you do with them is up to you.`,
   ].join("\n\n");
 }

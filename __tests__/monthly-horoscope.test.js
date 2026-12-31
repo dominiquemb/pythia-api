@@ -41,6 +41,16 @@ test("only for signed-in people, their own charts, and this month or the next", 
   for (const month of ["2027-02", "2026-11", "nonsense"]) expect((await setup().get({ month })).status).toBe(400);
 });
 
+test("the added wording covers every house, planet and contact, in whole sentences", () => {
+  const more = require("../monthly-interpretations");
+  for (let h = 1; h <= 12; h++) for (const part of ["love", "drive", "newMoon", "fullMoon"]) expect(more[part][h]).toMatch(/^[A-Z].*\.$/);
+  for (const h of [2, 6, 8, 10]) for (const planet of ["Sun", "Mercury", "Venus", "Mars"]) expect(more.work[h][planet]).toMatch(/^[a-z].*\.$/);
+  const all = Object.values(more.tips).flatMap((points) => Object.values(points).flat());
+  expect(all).toHaveLength(72);
+  expect(new Set(all).size).toBe(72);
+  for (const t of all) expect(t).toMatch(/^[A-Z].*\.$/);
+});
+
 real("it is free: nobody's Plus status is checked, and nothing is stored or sent to an AI", async () => {
   const { sql, get } = setup();
   const { status, body } = await get({ month: "2027-01" });
@@ -65,9 +75,9 @@ real("every month reads as clean prose for different charts", async () => {
     [month, monthlyReport("Ana", await calculate({ year: Number(month.slice(0, 4)), quick: month, timeZone: "Europe/Paris", born: utc.slice(0, 10), utc, lat, lng, timeKnown }), month)])));
   for (const [, text] of texts) {
     expect(text).not.toMatch(/undefined|NaN|null|\[object|\.\.|\. [a-z]|  |,,| ,|\bMC\b|\bASC\b/);
-    expect(text.match(/^## /gm)).toHaveLength(7);
+    expect(text.match(/^## /gm)).toHaveLength(10);
     expect(text.match(/^### \w+ \d+ to \d+$/gm)).toHaveLength(4);
-    expect(text.split(/\s+/).length).toBeGreaterThan(350);
+    expect(text.split(/\s+/).length).toBeGreaterThan(800);
     const counts = text.split(/(?<=[.?!])\s+/).filter((x) => x.length > 60).reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
     expect([...counts].filter(([, n]) => n > 1)).toEqual([]);
   }
