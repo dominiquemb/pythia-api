@@ -287,40 +287,25 @@
       "whether the Sun was above the horizon when you were born. It affects which planets help you most."
     ]
   ],
-  "howToRead": {
-    "intro": "The lines in italics give the astrology behind the plain text. You can skip them, or use this key:",
-    "terms": [
-      [
-        "Libra from Spirit",
-        "the period running for your work and choices is named after Libra. Spirit is the point in your chart for what you do on purpose."
-      ],
-      [
-        "Capricorn from Fortune",
-        "the period running for your body, money and circumstances is named after Capricorn. Fortune is the point in your chart for what comes to you."
-      ],
-      [
-        "Your 5th house",
-        "the area of life that sign stands for in your chart. There are twelve, and the heading above each line says which one it is in plain words."
-      ],
-      [
-        "Ruled by Venus in Leo",
-        "each sign has a planet in charge. Where that planet was when you were born shows where results tend to come from."
-      ],
-      [
-        "10th from Fortune",
-        "a peak, when things are most visible. *1st*, *4th* or *7th from Fortune* means an active time. No number means a quieter one."
-      ],
-      [
-        "Trine, sextile, square or opposite",
-        "how another planet connects to the sign. Trines and sextiles tend to help. Squares and oppositions bring tension or a push, though a friendly planet such as Venus or Jupiter still helps."
-      ],
-      [
-        "Loosing of the bond",
-        "a turning point, when the story jumps to the opposite side."
-      ]
+  "inline": {
+    "levels": [
+      "",
+      "a chapter lasting years,",
+      "a step within the chapter,"
     ],
-    "pairs": "Each entry names two zodiac signs because two periods run side by side: one for what you do (Spirit) and one for what happens to you (Fortune). This isn’t your Sun sign. It is the sign each side of life is passing through on those dates.",
-    "weeks": "The words in italics name the sign, the area of life it stands for in your chart, and, if it is a busier time, its distance from your point of Fortune (*10th* is a peak; *1st*, *4th* and *7th* are active)."
+    "angles": {
+      "1": "a busy time, when events involve you directly",
+      "4": "a fairly busy time, mostly below the surface",
+      "7": "a busy time, mainly through other people",
+      "10": "the time when what you do is most visible"
+    },
+    "loosing": "a turning point, when the story jumps to the opposite side",
+    "planets": {
+      "Venus": "warmth and agreement",
+      "Jupiter": "growth and support",
+      "Mars": "heat and urgency",
+      "Saturn": "delays and duties"
+    }
   },
   "pairs": {
     "same": "both sides have the same theme, so effort and events point the same way. It is a good time to put most of your energy into this one thing.",
