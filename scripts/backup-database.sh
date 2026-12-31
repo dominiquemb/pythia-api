@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Database Backup Script for astrology-api
-# Creates dump for pythia database and commits it to this repository
+# Creates dump for pythia database and commits it to a separate PRIVATE repository.
+# Dumps hold users' birth details and chats: never put them in this (public) repository.
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -22,19 +23,24 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-# Database credentials
-DB_HOST="${DB_HOST:-localhost}"
-DB_USER="${DB_USER:-admin}"
-DB_PASSWORD="${DB_PASSWORD:-REMOVED}"
+# Database credentials come from the environment or .env, never from this file
+from_env_file() { sed -n "s/^$1=[\"']\{0,1\}\([^\"']*\)[\"']\{0,1\}\$/\1/p" "$PROJECT_ROOT/.env" 2>/dev/null | head -1; }
+DB_HOST="${DB_HOST:-$(from_env_file DB_HOST)}"
+DB_USER="${DB_USER:-$(from_env_file DB_USER)}"
+DB_PASSWORD="${DB_PASSWORD:-$(from_env_file DB_PASSWORD)}"
+: "${DB_PASSWORD:?Set DB_PASSWORD in .env}"
 
 # Temporary directory for dumps
 TEMP_DIR="${TMPDIR:-/tmp}"
 
 # Database and repository configuration
 DB_NAME="pythia"
-REPO_PATH="$PROJECT_ROOT"
+REPO_PATH="${PYTHIA_BACKUP_REPO:-$HOME/pythia-db-backups}"
+BACKUP_REMOTE="dominiquemb/pythia-db-backups"
 DUMP_BASENAME="${DB_NAME}-dump-${DATE_SUFFIX}.sql"
 DUMP_DEST_PATH="${REPO_PATH}/dumps/${DUMP_BASENAME}"
+[[ -d "$REPO_PATH/.git" ]] || { echo "Backup repository not found: $REPO_PATH" >&2; exit 1; }
+umask 077
 DUMP_TEMP_PATH="$(mktemp "${TEMP_DIR}/${DB_NAME}-dump-XXXXXX.sql")"
 
 cleanup() {
@@ -91,8 +97,10 @@ if ! git diff --quiet -- "dumps/${DUMP_BASENAME}" || [[ -n "$(git ls-files --oth
     if [[ "$SKIP_GIT_PUSH" -eq 1 ]]; then
         echo "  - Skipping push (--skip-git-push)"
     else
-        echo "  Pushing to remote..."
-        if git push; then
+        # A private repository answers 404 to strangers. Anything else: keep the dump local.
+        if [[ "$(curl -s -o /dev/null -w '%{http_code}' "https://github.com/$BACKUP_REMOTE")" != "404" ]]; then
+            echo "    ✗ Not pushed: could not confirm that $BACKUP_REMOTE is private" >&2
+        elif git push; then
             echo "    ✓ Pushed successfully"
         else
             echo "    ✗ Push failed"

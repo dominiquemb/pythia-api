@@ -5,7 +5,6 @@ if [[ "${SKIP_MIGRATION_DUMP_PUSH_HOOK:-0}" == "1" ]]; then
   exit 0
 fi
 
-REMOTE_NAME="${1:-origin}"
 upstream_ref="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || true)"
 
 if [[ -z "$upstream_ref" ]]; then
@@ -33,16 +32,5 @@ if (( applied_migrations == 0 )); then
   exit 0
 fi
 
-previous_head="$(git rev-parse HEAD)"
-bash scripts/backup-database.sh --skip-git-push
-current_head="$(git rev-parse HEAD)"
-
-if [[ "$current_head" == "$previous_head" ]]; then
-  echo "No dump commit was created; continuing with the original push."
-  exit 0
-fi
-
-echo "Pushing updated branch with the fresh dump commit..."
-SKIP_MIGRATION_DUMP_PUSH_HOOK=1 git push --no-verify "$REMOTE_NAME" HEAD
-echo "Fresh dump commit pushed. Stopping the original push because the branch advanced during the hook."
-exit 1
+# Saved in the separate private backup repository, not in this one.
+bash scripts/backup-database.sh
