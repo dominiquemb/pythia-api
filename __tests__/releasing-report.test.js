@@ -2,7 +2,7 @@ const express = require("express");
 const request = require("supertest");
 const fs = require("node:fs");
 const path = require("node:path");
-const { registerReleasingRoutes, readRange } = require("../releasing-report");
+const { registerReleasingRoutes, readRange, readSign } = require("../releasing-report");
 
 const installed = fs.existsSync(path.join(__dirname, "../releasing/venv/bin/python"));
 const real = installed ? test : test.skip;
@@ -67,15 +67,19 @@ real("a short range gives exact, personal, detailed text and is saved", async ()
   const { app, rows } = setup();
   const { status, body } = await post(app);
   expect(status).toBe(200);
-  expect(body.summary).toMatch(/### Leo chapter: October 1, 1998 to June 23, 2017/);
-  expect(body.summary).toMatch(/Leo is your 1st house/);
-  expect(body.summary).toMatch(/Aquarius, January 30, 2016 to .*loosing of the bond/);
+  expect(body.summary).toMatch(/The long chapter: you and your identity\n\*\*October 1, 1998 to June 23, 2017/);
+  expect(body.summary).toMatch(/Leo chapter \(L1\), your 1st house/);
+  expect(body.summary).toMatch(/\(.*turning point.*\)\n\*\*January 30, 2016 to /);
   expect(body.lots.Spirit.l3.length).toBeGreaterThan(5);
   expect(body.lots.Spirit.l3.every((p) => p.end > "2015-01-01" && p.start < "2017-12-31")).toBe(true);
-  expect(body.keyDates).toContainEqual({ lot: "Spirit", level: 1, sign: "Leo", start: "1998-10-01", end: "2017-06-23", kind: "peak" });
+  expect(body.keyDates).toContainEqual({ lot: "Spirit", level: 1, sign: "Leo", start: "1998-10-01", end: "2017-06-23", kind: "peak", note: "You and your identity" });
   expect(body.keyDates).toContainEqual(expect.objectContaining({ lot: "Spirit", level: 1, sign: "Virgo", start: "2017-06-23", kind: "chapter" }));
   expect(body.summary).not.toMatch(/undefined|NaN|null|\ba (Aries|Aquarius)|, Sun,|bond of the bond/);
-  expect(body.summary).toMatch(/2 loosings of the bond/);
+  expect(body.summary).toMatch(/## In short[^]*## Dates to circle[^]*## Work and direction[^]*A few weeks at a time[^]*## Body, money and circumstances[^]*## What the astrology words mean/);
+  expect(body.lots.Spirit.l3.every((p) => /\.$/.test(p.note))).toBe(true);
+  // Plain words first: outside the italic lines and the glossary, no unexplained jargon.
+  const plain = body.summary.split("## What the astrology words mean")[0].replace(/(?<!\*)\*(?!\*)[^*\n]+\*(?!\*)/g, "");
+  expect(plain).not.toMatch(/\b(Lot of|L[123]|\d+(st|nd|rd|th)|loosing|angular|sextile|retrograde|ruler)\b/);
   expect(rows).toHaveLength(1);
   const list = await request(app).get("/api/releasing").set(auth());
   expect(list.body.reports[0]).toMatchObject({ id: 1, label: "George", from: "2015-01-01", to: "2017-12-31", readingSource: "library" });
@@ -89,7 +93,7 @@ real("a whole life leaves out the shortest periods; one lot can be chosen", asyn
   expect(Object.keys(body.lots)).toEqual(["Fortune"]);
   expect(body.lots.Fortune.l3).toEqual([]);
   expect(body.lots.Fortune.l2.length).toBeGreaterThan(40);
-  expect(body.summary.length).toBeLessThan(40000);
+  expect(body.summary.length).toBeLessThan(60000);
 }, 30000);
 
 real("AI reports get the calculated facts, use one question, and respect the limit", async () => {
@@ -105,3 +109,9 @@ real("AI reports get the calculated facts, use one question, and respect the lim
   expect((await post(c.app, { useAI: true })).status).toBe(502);
   expect([c.queries(), c.rows.length]).toEqual([0, 0]);
 }, 30000);
+
+test("a sign is weighed by its ruler, the planets in it and those that aspect it", () => {
+  const ctx = { ascSign: "Leo", sect: "day", positions: { Jupiter: SIGN("Pisces"), Venus: SIGN("Cancer"), Mars: { sign: "Libra", speed: -0.1 }, Saturn: SIGN("Cancer") } };
+  expect(readSign("Pisces", ctx)).toMatchObject({ house: 8, ruler: "Jupiter", strength: "strong", present: ["Jupiter"], tone: "easier", aspects: ["Venus trine"] });
+  expect(readSign("Aries", ctx)).toMatchObject({ ruler: "Mars", rulerSign: "Libra", rulerHouse: 3, strength: "weak", retrograde: true, tone: "demanding" });
+});

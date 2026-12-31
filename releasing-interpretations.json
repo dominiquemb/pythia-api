@@ -1,51 +1,290 @@
 {
   "lots": {
-    "Spirit": { "title": "Spirit: career and direction", "intro": "Releasing from the Lot of Spirit is traditionally read for work, choices, reputation and the direction you set for yourself." },
-    "Fortune": { "title": "Fortune: body and circumstances", "intro": "Releasing from the Lot of Fortune is traditionally read for the body, energy, money and the circumstances that come to you rather than the ones you choose." }
+    "Spirit": {
+      "title": "Work and direction",
+      "intro": "This half of the report is about the things you steer: your work, your choices, your reputation and where you are heading.",
+      "terms": "Periods released from the Lot of Spirit"
+    },
+    "Fortune": {
+      "title": "Body, money and circumstances",
+      "intro": "This half is about what comes to you rather than what you choose: your energy, your money, and the situations you find yourself in.",
+      "terms": "Periods released from the Lot of Fortune"
+    }
   },
   "signs": {
-    "Aries": { "ruler": "Mars", "style": "direct and fast. Beginnings, independence and acting before every detail is settled come naturally now, and patience takes more effort", "try": "Start the thing you have been circling, and pick one contest worth having." },
-    "Taurus": { "ruler": "Venus", "style": "steady and practical. What you can build, keep and enjoy matters more than what is new, and progress is slow but tends to last", "try": "Invest in something meant to last, and notice where comfort has become stubbornness." },
-    "Gemini": { "ruler": "Mercury", "style": "curious and busy. Conversation, learning, writing and running several things at once set the pace, and focus is the thing in short supply", "try": "Follow your questions, then choose two or three to finish." },
-    "Cancer": { "ruler": "Moon", "style": "protective and personal. Home, care, memory and belonging weigh more in your decisions, and moods are useful information", "try": "Look after your foundations first, and let people look after you too." },
-    "Leo": { "ruler": "Sun", "style": "visible and wholehearted. Recognition, creativity and leading from the front are the themes, and staying in the background is harder", "try": "Put your name on your work, and share the credit freely." },
-    "Virgo": { "ruler": "Mercury", "style": "careful and useful. Skill, craft, analysis and putting things in order pay off, and self-criticism is the trap", "try": "Improve one real process, and decide in advance what good enough looks like." },
-    "Libra": { "ruler": "Venus", "style": "relational and diplomatic. Partnership, fairness, taste and agreement shape what happens, and decisions made alone feel incomplete", "try": "Choose your collaborators carefully, and say what you want before you compromise." },
-    "Scorpio": { "ruler": "Mars", "style": "intense and private. Trust, power, shared resources and getting to the bottom of things come forward, and half measures don't satisfy", "try": "Deal with one thing you have been avoiding, and be deliberate about whom you confide in." },
-    "Sagittarius": { "ruler": "Jupiter", "style": "expansive and searching. Travel, study, belief and the bigger picture open up, and small limits chafe", "try": "Aim at something bigger than your current map, and check the details with someone practical." },
-    "Capricorn": { "ruler": "Saturn", "style": "disciplined and ambitious. Structure, responsibility and long-term goals set the tone, and results come from persistence", "try": "Commit to one long goal, and schedule rest as seriously as work." },
-    "Aquarius": { "ruler": "Saturn", "style": "independent and systematic. Ideas, communities and doing things your own way matter, and distance can be a strength or a habit", "try": "Find the group your idea belongs in, and stay in touch with the people close to you." },
-    "Pisces": { "ruler": "Jupiter", "style": "imaginative and porous. Compassion, art, faith and letting things dissolve are the themes, and firm boundaries take work", "try": "Make room for imagination, and put your limits in writing." }
+    "Aries": {
+      "ruler": "Mars",
+      "style": "direct and fast. Beginnings, independence and acting before every detail is settled come naturally now, and patience takes more effort",
+      "try": "Start the thing you have been circling, and pick one contest worth having.",
+      "watch": "Rushing. A day’s pause before you commit costs very little.",
+      "ask": "What would you start if you didn’t need permission?"
+    },
+    "Taurus": {
+      "ruler": "Venus",
+      "style": "steady and practical. What you can build, keep and enjoy matters more than what is new, and progress is slow but tends to last",
+      "try": "Invest in something meant to last, and notice where comfort has become stubbornness.",
+      "watch": "Staying put only because it is comfortable.",
+      "ask": "What are you building that you still want to have in ten years?"
+    },
+    "Gemini": {
+      "ruler": "Mercury",
+      "style": "curious and busy. Conversation, learning, writing and running several things at once set the pace, and focus is the thing in short supply",
+      "try": "Follow your questions, then choose two or three to finish.",
+      "watch": "Scattering your attention, and saying yes to more than you can finish.",
+      "ask": "Which two of your ideas deserve to be finished?"
+    },
+    "Cancer": {
+      "ruler": "Moon",
+      "style": "protective and personal. Home, care, memory and belonging weigh more in your decisions, and moods are useful information",
+      "try": "Look after your foundations first, and let people look after you too.",
+      "watch": "Taking things personally, or looking after everyone but yourself.",
+      "ask": "What do you need around you to feel safe enough to take a risk?"
+    },
+    "Leo": {
+      "ruler": "Sun",
+      "style": "visible and wholehearted. Recognition, creativity and leading from the front are the themes, and staying in the background is harder",
+      "try": "Put your name on your work, and share the credit freely.",
+      "watch": "Needing applause before you trust your own work.",
+      "ask": "Where are you hiding work that deserves to be seen?"
+    },
+    "Virgo": {
+      "ruler": "Mercury",
+      "style": "careful and useful. Skill, craft, analysis and putting things in order pay off, and self-criticism is the trap",
+      "try": "Improve one real process, and decide in advance what good enough looks like.",
+      "watch": "Polishing for so long that nothing gets finished.",
+      "ask": "What would “good enough” look like this time?"
+    },
+    "Libra": {
+      "ruler": "Venus",
+      "style": "relational and diplomatic. Partnership, fairness, taste and agreement shape what happens, and decisions made alone feel incomplete",
+      "try": "Choose your collaborators carefully, and say what you want before you compromise.",
+      "watch": "Keeping the peace at the cost of saying what you want.",
+      "ask": "Which agreement in your life needs to be made fairer?"
+    },
+    "Scorpio": {
+      "ruler": "Mars",
+      "style": "intense and private. Trust, power, shared resources and getting to the bottom of things come forward, and half measures don't satisfy",
+      "try": "Deal with one thing you have been avoiding, and be deliberate about whom you confide in.",
+      "watch": "All-or-nothing thinking, and grudges that take up your energy.",
+      "ask": "What truth have you been working around?"
+    },
+    "Sagittarius": {
+      "ruler": "Jupiter",
+      "style": "expansive and searching. Travel, study, belief and the bigger picture open up, and small limits chafe",
+      "try": "Aim at something bigger than your current map, and check the details with someone practical.",
+      "watch": "Promising more than you can deliver.",
+      "ask": "What do you want to understand that you don’t yet?"
+    },
+    "Capricorn": {
+      "ruler": "Saturn",
+      "style": "disciplined and ambitious. Structure, responsibility and long-term goals set the tone, and results come from persistence",
+      "try": "Commit to one long goal, and schedule rest as seriously as work.",
+      "watch": "Turning everything into a duty and postponing rest.",
+      "ask": "Which long goal is worth being patient for?"
+    },
+    "Aquarius": {
+      "ruler": "Saturn",
+      "style": "independent and systematic. Ideas, communities and doing things your own way matter, and distance can be a strength or a habit",
+      "try": "Find the group your idea belongs in, and stay in touch with the people close to you.",
+      "watch": "Going cold or distant when someone needs you close.",
+      "ask": "Who are your people, and do they know what you are working on?"
+    },
+    "Pisces": {
+      "ruler": "Jupiter",
+      "style": "imaginative and porous. Compassion, art, faith and letting things dissolve are the themes, and firm boundaries take work",
+      "try": "Make room for imagination, and put your limits in writing.",
+      "watch": "Blurry limits. Get agreements in writing.",
+      "ask": "What would change if you trusted your imagination a little more?"
+    }
   },
   "houses": {
-    "1": "yourself: identity, health, appearance and how you meet the world",
-    "2": "money, possessions and what you rely on to support yourself",
-    "3": "siblings, neighbours, daily travel, communication and learning",
-    "4": "home, family, property and your roots",
-    "5": "children, creativity, pleasure and romance",
-    "6": "daily work, duties, routines and looking after your health",
-    "7": "partnership, marriage, clients and open rivals",
-    "8": "shared money, debts, inheritance and facing endings",
-    "9": "travel, higher study, publishing, law and belief",
-    "10": "career, reputation and what you are known for",
-    "11": "friends, allies, communities and hopes for the future",
-    "12": "solitude, rest, hidden matters and what happens behind the scenes"
+    "1": {
+      "title": "You and your identity",
+      "topic": "yourself, including your health, your image and how you meet the world",
+      "Spirit": "Your work gets personal. People respond to who you are as much as to what you do, so this is a time for putting your own name, face and opinions on things. Changes of image, role or direction tend to start with you rather than with an opportunity from outside.",
+      "Fortune": "Life centres on you: your energy, your health habits, how you look and how you carry yourself. Circumstances tend to land on your own doorstep, so it is harder to stay a bystander.",
+      "weeksSpirit": "Put yourself forward. Introductions, first impressions and decisions made in your own name carry further than usual.",
+      "weeksFortune": "Your own energy sets the pace. Look after sleep and food first, then decide what to take on."
+    },
+    "2": {
+      "title": "Money and security",
+      "topic": "money, possessions and what you rely on to support yourself",
+      "Spirit": "The practical question is what your work is worth. Prices, pay, savings and the tools you rely on move up the list, and it is a good stretch for turning a skill into steady income.",
+      "Fortune": "Money and belongings are where life is most active: what comes in, what goes out and what you can count on. It rewards knowing your numbers.",
+      "weeksSpirit": "Talk about pay, pricing or budgets. Finish work that brings in money before starting something new.",
+      "weeksFortune": "Check what is coming in and going out. Small repairs to your finances are worth the time."
+    },
+    "3": {
+      "title": "Everyday contacts and learning",
+      "topic": "siblings, neighbours, daily travel, communication and learning",
+      "Spirit": "Progress comes through messages, writing, teaching, short trips and the people you see all the time. It is often busy rather than dramatic, and a lot of small conversations add up to a new direction.",
+      "Fortune": "Your days fill with errands, news, neighbours, siblings and short journeys. Things reach you through conversation, so staying in touch matters.",
+      "weeksSpirit": "Write, call, publish, ask. A short conversation can move something that has been stuck.",
+      "weeksFortune": "Expect a fuller calendar than usual. News from a sibling, neighbour or friend may change your plans."
+    },
+    "4": {
+      "title": "Home and family",
+      "topic": "home, family, property and your roots",
+      "Spirit": "Work turns toward foundations. You might work from home, build something privately, or make career choices for the sake of family or a place. What you set up now is often seen by others only later.",
+      "Fortune": "Home is where things happen: moves, repairs, relatives, property, or a stronger wish to feel settled. Family history can come up too.",
+      "weeksSpirit": "Work quietly on the groundwork. This is better for building than for announcing.",
+      "weeksFortune": "Home needs your attention. Deal with the house, the lease or the relative you have been meaning to call."
+    },
+    "5": {
+      "title": "Creativity, romance and children",
+      "topic": "children, creativity, pleasure and romance",
+      "Spirit": "Your work does best when there is some play in it. Creative projects, performing, teaching children or taking a chance on an idea you love all suit this time, and enjoying the work is a sign you are on track.",
+      "Fortune": "Life leans toward pleasure: dating, children, hobbies, celebrations. Good things tend to come through what you do for fun.",
+      "weeksSpirit": "Make something, even a rough version. Show it to someone.",
+      "weeksFortune": "Say yes to something enjoyable. Time with children, a partner or a hobby restores you."
+    },
+    "6": {
+      "title": "Daily work and routines",
+      "topic": "daily work, duties, routines and looking after your health",
+      "Spirit": "This is the workshop stretch: tasks, deadlines, coworkers and skills. It can feel like more effort than reward, but systems you fix now make everything afterwards easier.",
+      "Fortune": "Everyday upkeep is the theme: chores, schedules, pets, and how you look after yourself. Overload is the usual problem, so keep some slack in the week.",
+      "weeksSpirit": "Clear the backlog and fix one process that keeps wasting your time.",
+      "weeksFortune": "Keep the routine simple and don’t fill every hour. Upkeep now saves trouble later."
+    },
+    "7": {
+      "title": "Partners and one-to-one relationships",
+      "topic": "partnership, marriage, clients and open rivals",
+      "Spirit": "You move forward with, or because of, someone else: a partner, client, agent or rival. Contracts and agreements matter, and choosing the right person is most of the job.",
+      "Fortune": "Other people set much of the agenda. Relationships begin, deepen or need an honest talk, and what a partner is going through affects you directly.",
+      "weeksSpirit": "Meet, negotiate, sign or renegotiate. Ask for the answer you have been waiting on.",
+      "weeksFortune": "Other people’s plans shape yours. Settle what each of you expects."
+    },
+    "8": {
+      "title": "Shared money and hard truths",
+      "topic": "shared money, debts, inheritance and facing endings",
+      "Spirit": "Work involves other people’s resources: loans, investors, taxes, insurance, or cleaning up something inherited. It is also a time for ending what no longer works, which can be a relief.",
+      "Fortune": "Shared money, debts, inheritance or letting go come forward. It is not usually the lightest stretch, but dealing with things directly takes a weight off.",
+      "weeksSpirit": "Handle the bill, tax form or awkward conversation about shared money. Close something that is finished.",
+      "weeksFortune": "Sort out what you owe and what you are owed. Give yourself time if something is ending."
+    },
+    "9": {
+      "title": "Travel, study and the bigger picture",
+      "topic": "travel, higher study, publishing, law and belief",
+      "Spirit": "Your horizons widen. Study, teaching, publishing, legal matters or work with people from other places can change your direction, and so can a new belief about what your work is for.",
+      "Fortune": "Life takes you further from the familiar: journeys, courses, new ideas, people from other backgrounds. Openings tend to come from a distance.",
+      "weeksSpirit": "Pitch, publish, study or plan a trip. Look at the whole map before going back to details.",
+      "weeksFortune": "A change of scene helps. Something from far away may bring good news or a new idea."
+    },
+    "10": {
+      "title": "Career and reputation",
+      "topic": "career, reputation and what you are known for",
+      "Spirit": "This is about being seen. Your public role, title and achievements are in focus, and people with influence notice what you do. Expect more responsibility along with the recognition.",
+      "Fortune": "Circumstances push you into view, whether you asked for it or not. What happens at work affects the rest of your life more than usual.",
+      "weeksSpirit": "Do the visible thing: launch, present, apply, ask for the title.",
+      "weeksFortune": "You may be more in the public eye than usual. Keep your commitments small enough to keep."
+    },
+    "11": {
+      "title": "Friends, allies and hopes",
+      "topic": "friends, allies, communities and hopes for the future",
+      "Spirit": "Your network does the heavy lifting. Groups, audiences, communities and well-placed friends open doors, and a long-held hope can become a real plan.",
+      "Fortune": "Friends and groups bring the good things: invitations, introductions, support. It is a fine time to join something.",
+      "weeksSpirit": "Ask your network. Someone you already know can help.",
+      "weeksFortune": "Spend time with friends. An invitation could lead somewhere."
+    },
+    "12": {
+      "title": "Rest, privacy and behind the scenes",
+      "topic": "solitude, rest, hidden matters and what happens behind the scenes",
+      "Spirit": "Work goes on out of sight. Research, planning, writing alone or caring for others suit this time better than publicity does. If progress seems invisible, that doesn’t mean there is none.",
+      "Fortune": "You may want, or need, more time alone. Rest, reflection and old worries come up, and it helps to keep life quieter than usual.",
+      "weeksSpirit": "Prepare in private, and save announcements for a busier period.",
+      "weeksFortune": "Slow down on purpose. Protect your sleep and your time alone."
+    }
   },
   "planets": {
-    "Sun": "visibility, confidence and authority",
-    "Moon": "feelings, the body, family and everyday change",
-    "Mercury": "communication, trade, study and problem solving",
-    "Venus": "relationships, pleasure, art and agreement",
-    "Mars": "drive, conflict, courage and urgency",
-    "Jupiter": "growth, support, teaching and good openings",
-    "Saturn": "limits, responsibility, endurance and structure"
+    "Sun": {
+      "topic": "visibility, confidence and authority",
+      "here": "You are more visible than usual, and it is harder to stay in the background."
+    },
+    "Moon": {
+      "topic": "feelings, the body, family and everyday change",
+      "here": "Feelings run closer to the surface, and family or everyday changes play a bigger part."
+    },
+    "Mercury": {
+      "topic": "communication, trade, study and problem solving",
+      "here": "Words matter: writing, deals, study and quick decisions are all livelier."
+    },
+    "Venus": {
+      "topic": "relationships, pleasure, art and agreement",
+      "here": "There is warmth here. Relationships, beauty and enjoyment come more easily."
+    },
+    "Mars": {
+      "topic": "drive, conflict, courage and urgency",
+      "here": "There is drive here, and some heat. You get more done, and arguments start more easily."
+    },
+    "Jupiter": {
+      "topic": "growth, support, teaching and good openings",
+      "here": "There is room to grow. Support, teachers and lucky openings are more likely."
+    },
+    "Saturn": {
+      "topic": "limits, responsibility, endurance and structure",
+      "here": "There is weight here. Expect responsibility, delay or hard work, and results that last."
+    }
   },
   "angles": {
-    "1": "This sign holds your Lot of Fortune, so the period counts as angular: events tend to be more noticeable and closer to home than in quieter periods.",
-    "4": "This sign is 4th from your Lot of Fortune, so the period is moderately active. It often works as groundwork for what becomes visible later.",
-    "7": "This sign is 7th from your Lot of Fortune, so the period is active, often through other people, agreements and responses from outside.",
-    "10": "This sign is 10th from your Lot of Fortune. That makes it a peak period, the kind traditionally linked with the most visible and consequential stretches of a life. A peak marks importance, not a guarantee that everything is pleasant."
+    "1": "This is an active time. Events tend to be more noticeable, and to involve you directly.",
+    "4": "This is a fairly active time, mostly below the surface. It often lays the groundwork for something that shows later.",
+    "7": "This is an active time, usually because of other people: their offers, answers and decisions.",
+    "10": "This is a peak: one of the times when what you do is most visible and matters most. Important doesn’t always mean easy, so keep room in your calendar for it."
   },
-  "loosing": "This is a loosing of the bond: instead of continuing in order, the sequence jumps to the opposite sign. It is traditionally read as a turning point, when one storyline breaks off and another takes over.",
-  "practice": "Releasing describes emphasis and timing, not fixed events. The most useful way to test it is to look back first: run a report for years you remember well, and see whether the peaks and turning points match what happened."
+  "loosing": "This is a turning point. Instead of moving on to the next step, the story jumps to the opposite side. One thread often stops and another picks up, sometimes suddenly, so stay flexible about plans that cross this date.",
+  "practice": "These periods describe what is emphasised and when. They don’t fix what will happen. The best way to judge them is to look back: make a report for years you remember well and see whether the busy times and turning points match.",
+  "tone": {
+    "easier": "Overall this looks like one of your easier stretches. Help tends to turn up, so it is a good time to ask for things.",
+    "demanding": "Overall this looks like a more demanding stretch. Allow extra time, and don’t read slow progress as failure.",
+    "mixed": "Overall it is a mix of help and hard work, so how you handle it makes a real difference."
+  },
+  "ruler": {
+    "strong": "You have a natural advantage here, and things can fall into place with less effort.",
+    "weak": "This doesn’t come naturally to you, so expect to find your own way of doing it rather than the standard one.",
+    "retrograde": "You may need to go back over something before it moves forward."
+  },
+  "relations": {
+    "smooth": "It fits well with the longer chapter it sits in, so what you do now tends to help the bigger picture.",
+    "friction": "It pushes against the longer chapter it sits in. That friction can be tiring, and it is also what gets things moving.",
+    "opposite": "It pulls the other way from the longer chapter it sits in, so expect to balance two sets of needs.",
+    "side": "It has little to do with the longer chapter it sits in, so it may feel like a side story."
+  },
+  "glossary": [
+    [
+      "Zodiacal releasing",
+      "an ancient Greek timing method that divides a life into periods, each named after a zodiac sign."
+    ],
+    [
+      "Lot of Spirit and Lot of Fortune",
+      "two points worked out from your Sun, Moon and rising sign. Spirit is read for what you do, Fortune for what happens to you."
+    ],
+    [
+      "Chapter, sub-period and shorter period",
+      "the three sizes of period: many years, then months or years, then weeks. Astrologers call them L1, L2 and L3."
+    ],
+    [
+      "Peak period",
+      "a period in the 10th sign from your Lot of Fortune."
+    ],
+    [
+      "Active period",
+      "a period in the same sign as your Lot of Fortune, or the 4th or 7th from it."
+    ],
+    [
+      "Loosing of the bond",
+      "a turning point, where the order of signs jumps to the opposite sign."
+    ],
+    [
+      "House",
+      "one of twelve areas of life. This report counts them by whole signs from your rising sign."
+    ],
+    [
+      "Ruler",
+      "the planet in charge of a sign. Where it sits in your chart shows where the results of a period tend to come from."
+    ],
+    [
+      "Day or night chart",
+      "whether the Sun was above the horizon when you were born. It affects which planets help you most."
+    ]
+  ]
 }
