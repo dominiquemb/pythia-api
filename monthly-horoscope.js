@@ -1,0 +1,170 @@
+// Monthly horoscopes, free for everyone with an account. Written from Pythia's own library, never by an AI,
+// and worked out on request, so nothing is stored. Shares its calculation and wording with horoscope-report.js.
+const library = require("./horoscope-interpretations");
+const houseNames = require("./releasing-interpretations.json").houses;
+const { hasKnownTime } = require("./synastry-houses");
+const { createVoice, safeName } = require("./releasing-report");
+const { createHandler, calculate, prepare, dates, brief, own, does, phrase, httpError, capital, list, MONTHS, readTimeZone, birthDate } = require("./horoscope-report");
+
+/** What Venus brings to each house, for the part about love. */
+const venus = {
+  1: "You are easy to like at the moment, and a little care for your appearance goes a long way. Let people come to you.",
+  2: "Affection shows itself in practical ways, such as a good meal, a thoughtful gift or simply being reliable. Enjoy nice things within your budget.",
+  3: "Flirting happens in messages and small conversations. If you are in a relationship, talk more and assume less.",
+  4: "Love is cosiest at home. Cook together, invite someone over, or be gentle with a relative you have been missing.",
+  5: "This is one of the most romantic placements there is. Go on the date, plan the evening, and let yourself enjoy being wanted.",
+  6: "Small kindnesses count for more than big declarations. Someone you see in your daily routine may turn out to be good company.",
+  7: "Relationships are at their sweetest, and it is easier to find the right words. Make peace, make plans or make a proposal.",
+  8: "Closeness goes deeper now. Share something you usually keep to yourself with someone who has earned it.",
+  9: "Love likes a change of scenery. Someone from another place or background may charm you, and couples do well on a trip.",
+  10: "You make a good impression in public, so attraction and work can overlap. Be proud of the person beside you.",
+  11: "Friendship is the way in. Accept invitations, and notice which friend you are always happiest to see.",
+  12: "Your feelings are private for now. A quiet evening with one person suits you better than a party, and old affection may return in your thoughts.",
+};
+
+/** Mercury, for the part about messages and plans. */
+const mercury = {
+  1: "You express yourself clearly, so introduce yourself, apply and speak first.", 2: "Good time to compare prices, send invoices and ask what something really costs.",
+  3: "Your mind is quick and your phone is busy. Write, call and sort out the small things.", 4: "Talk things through at home, and settle the family question that keeps being postponed.",
+  5: "Your ideas are playful. Write, draw or tell a story, and don’t edit yourself too early.", 6: "You are good with details. Clear the inbox, book appointments and fix the process that annoys you.",
+  7: "The important conversations are one to one. Listen as carefully as you speak.", 8: "Read contracts, debts and shared accounts closely. An honest question gets an honest answer.",
+  9: "Study, travel plans and long conversations go well. Ask someone who knows more than you do.", 10: "What you say at work is remembered. Prepare the presentation, and put your proposal in writing.",
+  11: "Friends and groups bring useful news. Share your plans and let people help.", 12: "Think before you speak, and keep a notebook. Some thoughts need to stay private a little longer.",
+};
+
+/** The quick planets reaching a point in the birth chart: easy contacts, then testing ones. */
+const quick = {
+  Sun: {
+    Sun: ["you feel like yourself, and other people notice", "you may want recognition more than advice"], Moon: ["you feel at ease with the people close to you", "what you want and what you feel don’t quite agree"],
+    Mercury: ["you explain yourself well", "you may take a remark too personally"], Venus: ["you are good company and easy to like", "you want treats and compliments, so keep an eye on spending"],
+    Mars: ["you have energy to spare", "someone may test your patience"], Jupiter: ["a generous mood opens a door", "it is easy to overdo things"],
+    Saturn: ["patient work gets noticed", "a duty weighs a little more than usual"], ASC: ["you make a strong first impression", "other people’s needs compete with yours"], MC: ["your work is in the spotlight", "work and private life want you at the same time"],
+  },
+  Mercury: {
+    Sun: ["it is easy to say what you mean", "too many opinions can wear you out"], Moon: ["you can put a feeling into words", "a worry may talk louder than it should"],
+    Mercury: ["your thinking is quick and clear", "messages can cross, so check them twice"], Venus: ["a kind message goes a long way", "small talk can hide what really needs saying"],
+    Mars: ["you argue your case well", "words come out sharper than you intend"], Jupiter: ["good news or a good idea arrives", "you may promise more than you can deliver"],
+    Saturn: ["you can finish the paperwork", "an answer may be slow or strict"], ASC: ["people want to talk to you", "a conversation needs more listening than usual"], MC: ["a talk about work goes well", "a decision at work needs a second look"],
+  },
+  Venus: {
+    Sun: ["affection and compliments come your way", "pleasing everyone gets tiring"], Moon: ["home and company feel warm", "you may want more reassurance than usual"],
+    Mercury: ["charming words come easily", "you may smooth over something that needs saying"], Venus: ["love and pleasure are easy to find", "your taste and your budget disagree"],
+    Mars: ["attraction is strong", "desire and patience pull in different directions"], Jupiter: ["there is something to celebrate", "one treat leads to another"],
+    Saturn: ["loyalty means more than excitement", "someone may seem distant, so don’t assume the worst"], ASC: ["you look good and feel welcome", "a compromise with someone close is needed"], MC: ["people at work warm to you", "it is hard to please both your boss and your loved ones"],
+  },
+  Mars: {
+    Sun: ["you get things done", "tempers are short, including yours"], Moon: ["you stand up for the people you love", "feelings can boil over at home"],
+    Mercury: ["you decide quickly and well", "arguments start easily, so count to ten"], Venus: ["you go after what you like", "passion and irritation sit close together"],
+    Mars: ["your energy is high and well aimed", "frustration needs a physical outlet"], Jupiter: ["a bold move pays off", "you may take on too much at once"],
+    Saturn: ["steady effort beats a tough task", "progress feels blocked, so work around it"], ASC: ["you are brave and direct", "you may push, or feel pushed"], MC: ["you can win something at work", "a clash over who decides is possible"],
+  },
+};
+const quickKind = (t) => (t.aspect === "trine" || (t.aspect === "conjunction" && t.planet !== "Mars") ? 0 : 1);
+const POINT_WEIGHT = { Sun: 5, Moon: 5, ASC: 4, Venus: 4, MC: 3.5, Mars: 3, Mercury: 3, Jupiter: 2, Saturn: 2 };
+const PLANET_WEIGHT = { Mars: 1.6, Venus: 1.4, Sun: 1.3, Mercury: 1 };
+
+/** Where a planet is during the month, one sentence per house it visits. */
+function visits(chart, planet, first, last, { when }, write) {
+  const spells = chart.places[planet].filter((s) => s.end >= first && s.start <= last).filter((s, i, all) => !i || s.house !== all[i - 1].house);
+  return spells.map((s, i) => (i ? `From ${when.day(s.start)}, ${planet} moves on to ${phrase(s.house)}. ` : `${planet} is ${spells.length > 1 ? "first " : ""}in the part of your chart about ${phrase(s.house)}. `) + write(s.house)).join(" ");
+}
+
+function monthlyReport(name, chart, month) {
+  const year = Number(month.slice(0, 4)), title = MONTHS[Number(month.slice(5)) - 1];
+  const days = new Date(Date.UTC(year, Number(month.slice(5)), 0)).getUTCDate();
+  const iso = (d) => `${month}-${String(d).padStart(2, "0")}`;
+  const first = iso(1), last = iso(days);
+  const ctx = { when: dates(year), voice: createVoice() }, { when, voice } = ctx;
+  const inMonth = (date) => date.startsWith(month);
+
+  // The slow influences under way this month, strongest first; one that peaks this month comes before one that doesn't.
+  const slow = prepare(chart).map((t) => ({ ...t, now: t.windows.find(([a, b]) => a <= last && b >= first), peaks: t.exact.filter(inMonth) }))
+    .filter((t) => t.now).sort((a, b) => b.weight * (b.peaks.length ? 2 : 1) - a.weight * (a.peaks.length ? 2 : 1)).slice(0, 3);
+  const mood = slow.reduce((sum, t) => sum + (t.kind === "easy" ? t.weight : -t.weight), 0);
+
+  const sun = chart.places.Sun.find((s) => s.start <= iso(10) && s.end >= iso(10)), next = chart.places.Sun[chart.places.Sun.indexOf(sun) + 1];
+  const glance = [`${library.houses[sun.house].sun}${next && inMonth(next.start) ? ` From ${when.day(next.start)}, attention turns to ${phrase(next.house)}.` : ""}`];
+  glance.push(!slow.length ? "Nothing slow or heavy is pressing on your chart, so you set the pace this month."
+    : mood > 6 ? "The longer influences on your chart are friendly, so this is a good month to ask for something or to begin it."
+      : mood < -6 ? "The longer influences on your chart ask for patience, so keep your plans realistic and leave room to rest."
+        : "The longer influences on your chart are mixed. Some doors open easily and others need a second try.");
+
+  const lasting = (t) => {
+    const [a, b] = t.now;
+    const span = a >= first && b <= last ? when.window([a, b]) : a >= first ? `from ${when.day(a)} until ${when.day(b)}` : b <= last ? `until ${when.day(b)}` : `all month and lasts until ${when.day(b)}`;
+    return `This is active ${span}${t.peaks.length ? `. It is strongest around ${list(t.peaks.map(when.day))}` : ""}.`;
+  };
+  const shaping = slow.length ? slow.map((t) => `### ${does(t, voice)}\n\n${lasting(t)} ${library.transits[t.planet][t.point][t.kind]}`).join("\n\n")
+    : "No slow planet makes a strong contact with your birth chart this month. The days belong to smaller, quicker influences, which you’ll find week by week below.";
+
+  const retro = chart.retrogrades.filter((r) => r.start <= last && r.end >= first)
+    .map((r) => `${r.planet} is retrograde ${r.start < first ? "" : `from ${when.day(r.start)} `}until ${when.day(r.end)}. ${library.retrogrades[r.planet][0]}`);
+  const about = (planet) => retro.filter((x) => x.startsWith(planet)).map((x) => ` ${x}`).join("");
+
+  // Four weeks, the last one running to the end of the month.
+  const weeks = [[1, 7], [8, 14], [15, 21], [22, days]].map(([a, b]) => {
+    const inWeek = (date) => date >= iso(a) && date <= iso(b);
+    const rows = [];
+    for (const e of chart.eclipses.filter((x) => inWeek(x.date))) rows.push({ date: e.date, text: `The ${e.kind} ${e.body} eclipse on ${when.day(e.date)} draws attention to ${phrase(e.house)}${e.touches.length ? ", and it touches your own chart, so you are likely to notice it" : ""}. ${e.kind === "penumbral" ? "It is a faint one, felt as a change of mood more than an event." : e.body === "solar" ? "Something new can begin here." : "Something can come to a head here."}` });
+    for (const m of chart.moons.filter((x) => inWeek(x.date) && !chart.eclipses.some((e) => e.date === x.date))) rows.push({ date: m.date, text: m.phase === "new"
+      ? `The new moon on ${when.day(m.date)} is a good moment to ${library.houses[m.house].new}.` : `The full moon on ${when.day(m.date)} ${library.houses[m.house].full}.` });
+    const seen = new Set();
+    const best = chart.quick.filter((t) => inWeek(t.date)).map((t) => ({ ...t, w: POINT_WEIGHT[t.point] * PLANET_WEIGHT[t.planet] * (t.aspect === "conjunction" ? 1.4 : 1) })).sort((x, y) => y.w - x.w)
+      .filter((t) => !seen.has(t.planet) && seen.add(t.planet)).slice(0, 3);
+    for (const t of best) {
+      const text = quick[t.planet][t.point][quickKind(t)], place = t.point === t.planet ? `its own place in your birth chart` : own(t);
+      const planet = t.planet === "Sun" ? "the Sun" : t.planet;
+      rows.push({ date: t.date, text: voice.vary("quick", [`Around ${when.day(t.date)}, ${text}, as ${planet} reaches ${place}.`, `${capital(planet)} meets ${place} around ${when.day(t.date)}, and ${text}.`, `With ${planet} at ${place}, ${text} around ${when.day(t.date)}.`]) });
+    }
+    rows.sort((x, y) => x.date.localeCompare(y.date));
+    return `### ${title} ${a} to ${b}\n\n${rows.length ? rows.map((r) => r.text).join(" ") : "A quiet week. Use it to catch up, or to rest."}`;
+  });
+
+  const circle = [
+    ...chart.moons.filter((x) => inMonth(x.date)).map((m) => { const e = chart.eclipses.find((x) => x.date === m.date); return { date: m.date, text: e ? `${capital(e.kind)} ${e.body} eclipse, about ${phrase(e.house)}` : `${capital(m.phase)} moon in ${m.sign}, about ${phrase(m.house)}` }; }),
+    ...slow.flatMap((t) => t.peaks.map((date) => ({ date, text: capital(brief(t)) }))),
+    ...chart.retrogrades.flatMap((r) => [[r.start, "turns retrograde"], [r.end, "turns direct"]].filter(([d]) => inMonth(d)).map(([date, w]) => ({ date, text: `${r.planet} ${w}` }))),
+  ].sort((a, b) => a.date.localeCompare(b.date)).map((r) => `- **${when.day(r.date)}:** ${r.text}.`);
+
+  return [
+    `## ${title} at a glance\n\n${name}, here is your month. ${glance.join(" ")}`,
+    `## What is shaping your month\n\n${shaping}`,
+    `## Love and company\n\n${visits(chart, "Venus", first, last, ctx, (h) => venus[h])}${about("Venus")}`,
+    `## Energy and work\n\n${visits(chart, "Mars", first, last, ctx, (h) => `${capital(library.houses[h].Mars)}.`)}${about("Mars")}`,
+    `## Messages and plans\n\n${visits(chart, "Mercury", first, last, ctx, (h) => mercury[h])}${about("Mercury")}`,
+    `## Week by week\n\n${weeks.join("\n\n")}`,
+    `## Dates to circle\n\n${circle.join("\n")}\n\nA horoscope describes tendencies and good moments, not fixed events. What you do with them is up to you.`,
+  ].join("\n\n");
+}
+
+/** This month and the next one, by the reader's own calendar. */
+function monthsOnOffer(timeZone, now = new Date()) {
+  const [y, m] = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit" }).format(now).split("-").map(Number);
+  return [`${y}-${String(m).padStart(2, "0")}`, m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`];
+}
+
+function registerMonthlyHoroscopeRoutes(app, { pool, supabase, now = () => new Date() }) {
+  const handle = createHandler({ pool, supabase });
+
+  app.get("/api/horoscopes/month", handle(async (req, res, { userId, conn }) => {
+    const eventId = Number(req.query.eventId), timeZone = readTimeZone(req.query.timeZone);
+    if (!Number.isInteger(eventId)) throw httpError(400, "Choose one of your saved charts.");
+    const months = monthsOnOffer(timeZone, now()), month = req.query.month || months[0];
+    if (!months.includes(month)) throw httpError(400, "Monthly horoscopes cover this month and the next one.");
+    const [event] = await conn.query("SELECT event_id, label, event_data FROM astro_event_data WHERE event_id = ? AND user_id = ?", [eventId, userId]);
+    if (!event) throw httpError(404, "That saved chart wasn’t found.");
+    let natal = event.event_data;
+    if (typeof natal === "string") { try { natal = JSON.parse(natal); } catch { natal = null; } }
+    const at = String(natal?.meta?.date || "").match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}(?::\d{2})?)/);
+    if (!at) throw httpError(422, "This chart is missing its birth date. Save it again, then try once more.");
+    const utc = `${at[1]}T${at[2]}`, born = birthDate(natal, utc);
+    if (born.slice(0, 7) > month) throw httpError(400, "This chart begins after that month.");
+    const { latitude: lat, longitude: lng } = natal.meta;
+    // Without a birth time or place the houses are counted from the Sun's sign, as in a newspaper horoscope.
+    const timeKnown = hasKnownTime(natal) && Number.isFinite(lat) && Number.isFinite(lng);
+    const chart = await calculate({ utc, born, lat: timeKnown ? lat : 0, lng: timeKnown ? lng : 0, timeKnown, timeZone, year: Number(month.slice(0, 4)), month });
+    res.json({ eventId, label: event.label, month, title: `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`, timeKnown, sunSign: chart.natal.Sun.sign, summary: monthlyReport(safeName(event.label), chart, month) });
+  }));
+}
+
+module.exports = { registerMonthlyHoroscopeRoutes, monthlyReport, monthsOnOffer, texts: { venus, mercury, quick } };

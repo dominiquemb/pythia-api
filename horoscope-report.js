@@ -282,6 +282,23 @@ ${libraryReport(name, chart, year).slice(0, 60000)}`;
   return text;
 }
 
+/** Runs a route for a signed-in person with a database connection, and turns errors into answers. */
+const createHandler = ({ pool, supabase }) => (fn) => async (req, res) => {
+  let conn;
+  try {
+    const { data } = await supabase.auth.getUser(req.headers.authorization || "");
+    if (!data?.user) return res.status(401).json({ error: "Please sign in again." });
+    conn = await pool.getConnection();
+    await fn(req, res, { userId: data.user.id, conn });
+  } catch (e) {
+    if (e.status) return res.status(e.status).json({ error: e.message, ...e.extra });
+    console.error(`${req.method} ${req.path} error:`, e.message);
+    res.status(500).json({ error: "Something went wrong. Please try again." });
+  } finally {
+    if (conn) conn.release();
+  }
+};
+
 /** The time zone the reader's dates are written in. */
 function readTimeZone(value) {
   try {
@@ -307,21 +324,7 @@ const fromRow = (r) => {
 function registerHoroscopeRoutes(app, { pool, supabase, getVertexClient, getVertexGenerateContentUrl, dailyQueryLimit }) {
   const quota = createAiQuota(dailyQueryLimit, () => httpError(429, "You’ve reached your daily AI question limit. Turn off Use AI to get the horoscope from the library."));
 
-  const handle = (fn) => async (req, res) => {
-    let conn;
-    try {
-      const { data } = await supabase.auth.getUser(req.headers.authorization || "");
-      if (!data?.user) return res.status(401).json({ error: "Please sign in again." });
-      conn = await pool.getConnection();
-      await fn(req, res, { userId: data.user.id, conn });
-    } catch (e) {
-      if (e.status) return res.status(e.status).json({ error: e.message, ...e.extra });
-      console.error(`${req.method} ${req.path} error:`, e.message);
-      res.status(500).json({ error: "Something went wrong. Please try again." });
-    } finally {
-      if (conn) conn.release();
-    }
-  };
+  const handle = createHandler({ pool, supabase });
 
   app.post("/api/horoscopes", handle(async (req, res, { userId, conn }) => {
     if (!(await isPlus(conn, userId))) throw httpError(403, "Personal horoscopes are part of Pythia Plus.", { plusRequired: true });
@@ -375,4 +378,4 @@ function registerHoroscopeRoutes(app, { pool, supabase, getVertexClient, getVert
   }));
 }
 
-module.exports = { registerHoroscopeRoutes, calculate, libraryReport, highlights, kindOf, readTimeZone, birthDate };
+module.exports = { registerHoroscopeRoutes, createHandler, calculate, libraryReport, highlights, prepare, dates, brief, own, does, phrase, httpError, capital, list, MONTHS, readTimeZone, birthDate };
