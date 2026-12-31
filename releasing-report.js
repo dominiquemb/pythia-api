@@ -381,7 +381,7 @@ function nextLoosing(selected, chart, ctx, { from, to }) {
     if (last) more.push(i
       ? `On this side, the last one was on ${longDate(last.start)}, when you were ${ageOn(ctx.birth, last.start)}. See whether anything shifted for you around that time.`
       : `Your last one came on ${longDate(last.start)}, when you were ${ageOn(ctx.birth, last.start)}, so what changed around then may give you a feel for how these work in your life.`);
-    if (short && short.start !== p?.start) more.push(`There is a smaller one first to look out for: from ${span(short)}, the focus jumps to ${theme(short.sign, ctx)} for about ${howLong(daysBetween(short.start, short.end))}.`.replace(" first", p && short.start < p.start ? " before that" : ""));
+    if (short && short.start !== p?.start) more.push(`${p && short.start < p.start ? "Before the next big one, there is" : "There is also"} a smaller one to look out for: from ${span(short)}, the focus jumps to ${theme(short.sign, ctx)} for about ${howLong(daysBetween(short.start, short.end))}.`);
     return [text.join(" "), more.join(" ")].filter(Boolean);
   });
   return ["## The next loosing of the bond", "Normally each period hands over to the next sign in order. Now and then the order breaks and jumps to the opposite side of the zodiac. Astrologers call this the loosing of the bond, and it often marks a real change of direction, when one thread stops and another picks up. The big ones only happen in chapters longer than about 17 years, so they are rare enough to be worth knowing about well ahead of time.", ...paragraphs].join("\n\n");
