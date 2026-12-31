@@ -80,6 +80,11 @@ real("a short range gives exact, personal, detailed text and is saved", async ()
   // Plain words first: outside the italic lines and the glossary, no unexplained jargon.
   const plain = body.summary.split("## What the astrology words mean")[0].replace(/(?<!\*)\*(?!\*)[^*\n]+\*(?!\*)/g, "");
   expect(plain).not.toMatch(/\b(Lot of|L[123]|\d+(st|nd|rd|th)|loosing|angular|sextile|retrograde|ruler)\b/);
+  // Every "X from Spirit, Y from Fortune" is followed by what it means.
+  const pairs = body.summary.match(/\*\w+ from Spirit, \w+ from Fortune\.\*\n.*\n.*\n.*/g);
+  expect(pairs.length).toBeGreaterThan(0);
+  for (const line of pairs) expect(line).toMatch(/\*\*What this means:\*\* Your work and choices are in an? \w+ period.* stands for .*\nYour body, money and circumstances are in an? \w+ period.*\n\*\*Together:\*\* \w/);
+  expect(body.summary).toMatch(/### How to read the astrology lines/);
   expect(rows).toHaveLength(1);
   const list = await request(app).get("/api/releasing").set(auth());
   expect(list.body.reports[0]).toMatchObject({ id: 1, label: "George", from: "2015-01-01", to: "2017-12-31", readingSource: "library" });
