@@ -11,6 +11,8 @@ const { createClient } = require("@supabase/supabase-js");
 const { generateWithRetry } = require("./vertex-generation");
 const { releasingForUser } = require("./plus");
 const { registerPlusRoutes, cancelStripeFor, keepRawBody } = require("./plus-stripe");
+const { registerApplePlusRoutes } = require("./plus-apple");
+const { registerAppUpdateRoutes } = require("./app-updates");
 const { addProgressedCharts } = require("./progressed-charts");
 const { trackVertexRequest } = require("./vertex-usage");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
@@ -2123,6 +2125,10 @@ registerMeetRoutes(app, { pool, supabase });
 
 // 8c3. Pythia Plus: website checkout and subscription status (see plus-stripe.js)
 registerPlusRoutes(app, { pool, supabase });
+registerApplePlusRoutes(app, { pool, supabase });
+
+// Direct updates for the phone app (see app-updates.js)
+registerAppUpdateRoutes(app);
 
 // 8c4. Zodiacal releasing reports, for Plus members (see releasing-report.js)
 registerReleasingRoutes(app, {
