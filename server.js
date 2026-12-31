@@ -10,6 +10,7 @@ const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
 const { generateWithRetry } = require("./vertex-generation");
 const { releasingContext } = require("./zodiacal-releasing");
+const { addProgressedCharts } = require("./progressed-charts");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const { registerMeetRoutes } = require("./meet");
 const { registerSharePreview } = require("./share-preview");
@@ -253,6 +254,25 @@ async function calculateChart(
     throw new Error(`Invalid date or time provided: ${utcTime.invalidReason}`);
   }
 
+  return chartAt(
+    utcTime,
+    { location: formattedLocation, latitude: lat, longitude: lng },
+    { year, month, day, time, location, ...(includeHouses ? { houseSystem } : {}) },
+    includeHouses,
+    houseSystem
+  );
+}
+
+/**
+ * Calculates the chart for an exact moment. No geocoding or time zone lookup, so use this
+ * when the moment is already known in UTC (progressed charts).
+ * @param {DateTime} utcTime - The moment, in UTC.
+ * @param {{location: string, latitude: number, longitude: number}} place
+ * @param {object | null} inputs - What the user typed, kept in meta.inputs.
+ */
+function chartAt(utcTime, place, inputs, includeHouses, houseSystem = "P") {
+  const { latitude: lat, longitude: lng } = place;
+
   // --- 2. Astrological Calculations using Swiss Ephemeris ---
   sweph.swe_set_ephe_path(__dirname + "/ephe");
 
@@ -267,10 +287,8 @@ async function calculateChart(
   const chartData = {
     meta: {
       date: utcTime.toFormat("yyyy-MM-dd HH:mm:ss 'UTC'"),
-      location: formattedLocation,
-      latitude: lat,
-      longitude: lng,
-      inputs: { year, month, day, time, location, ...(includeHouses ? { houseSystem } : {}) },
+      ...place,
+      ...(inputs ? { inputs } : {}),
     },
     positions: {},
     houses: null, // Default to null
@@ -972,50 +990,8 @@ app.post("/api/query", async (req, res) => {
       try {
         let charts = JSON.parse(chartData);
         if (!Array.isArray(charts)) charts = [charts];
-        const updatedCharts = await Promise.all(
-          charts.map(async (chart) => {
-            if (progressedEventIds.includes(chart.event_id)) {
-              const birthDate = DateTime.fromISO(chart.event_data.meta.date);
-              const natalLocation = chart.event_data.meta.location;
-              const customTimezone = progressedTimezones[chart.event_id];
-              if (birthDate.isValid && natalLocation) {
-                const ageInYears = DateTime.now().diff(
-                  birthDate,
-                  "years"
-                ).years;
-                const progressedDate = birthDate.plus({ days: ageInYears });
-
-                let locationForCalc = natalLocation;
-                if (customTimezone) {
-                  // ✅ CORRECTED: Use cityTimezones.cityMapping.find()
-                  const cityData = cityTimezones.cityMapping.find(
-                    (c) => c.timezone === customTimezone
-                  );
-                  if (cityData) {
-                    locationForCalc = `${cityData.city}, ${cityData.country}`;
-                  }
-                }
-
-                const progressedChartData = await calculateChart(
-                  progressedDate.year,
-                  progressedDate.month,
-                  progressedDate.day,
-                  progressedDate.toFormat("HH:mm:ss"),
-                  locationForCalc,
-                  false,
-                  houseSystem
-                );
-                logChartSummary(
-                  progressedChartData,
-                  `Progressed Chart for Event ID ${chart.event_id}`
-                );
-                chart.progressedChart = progressedChartData;
-              }
-            }
-            return chart;
-          })
-        );
-        finalChartDataString = JSON.stringify(updatedCharts, null, 2);
+        additionalContext += addProgressedCharts(charts, progressedEventIds, chartAt);
+        finalChartDataString = JSON.stringify(charts, null, 2);
       } catch (e) {
         console.error("Error processing progressed charts:", e.message);
       }
@@ -1048,7 +1024,7 @@ app.post("/api/query", async (req, res) => {
             transitChart,
             `Transit Chart for ${transitDate.toFormat("yyyy-MM-dd")}`
           );
-          additionalContext = `\n\n**Transit Chart for ${transitDate.toFormat(
+          additionalContext += `\n\n**Transit Chart for ${transitDate.toFormat(
             "yyyy-MM-dd HH:mm"
           )}:**\n---\n${JSON.stringify(transitChart, null, 2)}\n---`;
         }
@@ -1391,44 +1367,9 @@ app.post("/api/chat", async (req, res) => {
     let progressedContext = "";
     if (progressed && progressedEventIds?.length > 0) {
       try {
-        let charts = parsedChartData;
-        if (!Array.isArray(charts)) charts = [charts];
-        const updatedCharts = await Promise.all(
-          charts.map(async (chart) => {
-            if (progressedEventIds.includes(chart.event_id)) {
-              const birthDate = DateTime.fromISO(chart.event_data.meta.date);
-              const natalLocation = chart.event_data.meta.location;
-              const customTimezone = progressedTimezones[chart.event_id];
-              if (birthDate.isValid && natalLocation) {
-                const ageInYears = DateTime.now().diff(birthDate, "years").years;
-                const progressedDate = birthDate.plus({ days: ageInYears });
-
-                let locationForCalc = natalLocation;
-                if (customTimezone) {
-                  const cityData = cityTimezones.cityMapping.find(
-                    (c) => c.timezone === customTimezone
-                  );
-                  if (cityData) {
-                    locationForCalc = `${cityData.city}, ${cityData.country}`;
-                  }
-                }
-
-                const progressedChartData = await calculateChart(
-                  progressedDate.year,
-                  progressedDate.month,
-                  progressedDate.day,
-                  progressedDate.toFormat("HH:mm:ss"),
-                  locationForCalc,
-                  false,
-                  houseSystem
-                );
-                chart.progressedChart = progressedChartData;
-              }
-            }
-            return chart;
-          })
-        );
-        finalChartDataString = JSON.stringify(updatedCharts, null, 2);
+        const charts = Array.isArray(parsedChartData) ? parsedChartData : [parsedChartData];
+        progressedContext = addProgressedCharts(charts, progressedEventIds, chartAt);
+        finalChartDataString = JSON.stringify(charts, null, 2);
       } catch (e) {
         console.error("Error processing progressed charts:", e.message);
       }
@@ -2189,4 +2130,4 @@ if (require.main === module) {
 }
 
 // Exported for the tests in __tests__/.
-module.exports = { app, calculateChart, onServerStarted };
+module.exports = { app, calculateChart, chartAt, onServerStarted };
