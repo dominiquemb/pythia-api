@@ -2,6 +2,8 @@
 // Sets up Pythia Plus in Stripe. Asks for the secret key without showing it, then creates (or reuses)
 // the product, the $6.99 monthly price, the webhook and the self-service page, and saves keys/stripe.json.
 const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 const readline = require("node:readline");
 const { stripeClient, SETTINGS, WEBHOOK_PATH } = require("../plus-stripe");
 
@@ -17,9 +19,32 @@ function ask(question, hidden) {
   });
 }
 
+// The last outcome, without any key, so a failed run can be looked into afterwards.
+const LOG = path.join(os.homedir(), ".pythia-stripe-setup.log");
+const note = (text) => fs.appendFileSync(LOG, `${new Date().toISOString()} ${text.replace(/[srp]k_\S+/g, "(key)")}\n`, { mode: 0o600 });
+
+async function askForKey() {
+  for (;;) {
+    const answer = await ask("Paste the Stripe secret key for Xocolatl LLC, then press Return (nothing will show): ", true);
+    const key = answer.match(/(sk|rk)_(live|test)_[A-Za-z0-9]+/)?.[0];
+    if (key) { console.log("Key received."); return key; }
+    note(answer ? "The pasted text had no secret key in it" : "Return was pressed without a key");
+    console.log(answer ? "That isn't a secret key. It starts with sk_live_ or rk_live_ (not pk_). Try again." : "Nothing was pasted. Try again.");
+  }
+}
+
+// A pasted key can bring an extra Return with it, so only a typed answer counts.
+async function confirmed() {
+  for (;;) {
+    const answer = (await ask("Continue? Type yes or no: ")).toLowerCase();
+    if (["y", "yes"].includes(answer)) return true;
+    if (["n", "no"].includes(answer)) return false;
+  }
+}
+
 (async () => {
-  const key = await ask("Paste the Stripe secret key for Xocolatl LLC, then press Return (nothing will show): ", true);
-  if (!/^(sk|rk)_(live|test)_\w+$/.test(key)) throw new Error("That isn't a Stripe secret key (it starts with sk_live_ or sk_test_).");
+  note("Started");
+  const key = await askForKey();
   const live = key.includes("_live_");
   const stripe = stripeClient(key);
   const account = await stripe("GET", "account");
@@ -27,7 +52,8 @@ function ask(question, hidden) {
   console.log(`\nStripe account: ${name} (${live ? "LIVE: real payments" : "test mode: no real payments"})`);
   if (live && !account.charges_enabled) throw new Error("This account can't take payments yet. Finish its setup in the Stripe dashboard first.");
   console.log(`This will put Pythia Plus on sale at $6.99 a month on ${SITE}/plus.`);
-  if ((await ask("Continue? Type yes: ")).toLowerCase() !== "yes") return console.log("Stopped. Nothing was changed.");
+  note(`Key accepted for ${name}, ${live ? "live" : "test"} mode`);
+  if (!(await confirmed())) { note("Stopped at the yes/no question"); return console.log("Stopped. Nothing was changed."); }
 
   let price = (await stripe("GET", `prices?active=true&lookup_keys[]=${LOOKUP}`)).data[0];
   if (!price) {
@@ -56,5 +82,6 @@ function ask(question, hidden) {
   const temp = `${SETTINGS}.new`;
   fs.writeFileSync(temp, JSON.stringify({ live, secretKey: key, webhookSecret, webhookId, priceId: price.id, portalId, siteUrl: SITE }, null, 2), { mode: 0o600 });
   fs.renameSync(temp, SETTINGS);
+  note("Finished");
   console.log(`\nDone. Pythia Plus is ${live ? "on sale" : "set up in test mode"} at ${SITE}/plus`);
-})().catch((e) => { console.error(`\nNot finished: ${e.message}`); process.exit(1); });
+})().catch((e) => { note(`Failed: ${e.message}`); console.error(`\nNot finished: ${e.message}`); process.exit(1); });
