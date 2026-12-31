@@ -10,6 +10,7 @@ const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
 const { generateWithRetry } = require("./vertex-generation");
 const { releasingForUser } = require("./plus");
+const { registerPlusRoutes, cancelStripeFor, keepRawBody } = require("./plus-stripe");
 const { addProgressedCharts } = require("./progressed-charts");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const { registerMeetRoutes } = require("./meet");
@@ -50,7 +51,7 @@ const DAILY_QUERY_LIMIT = Number(process.env.DAILY_QUERY_LIMIT || 60);
 
 // 3. Middleware setup
 app.use(cors()); // Enable Cross-Origin Resource Sharing for your React app
-app.use(express.json({ limit: REQUEST_BODY_LIMIT })); // Parse larger JSON payloads for chart/chat requests
+app.use(express.json({ limit: REQUEST_BODY_LIMIT, verify: keepRawBody })); // Parse larger JSON payloads for chart/chat requests
 app.use(express.urlencoded({ extended: true, limit: REQUEST_BODY_LIMIT }));
 
 // 4. MariaDB Connection Pool
@@ -2059,6 +2060,8 @@ app.delete("/api/account", async (req, res) => {
       "SELECT photo_url FROM astro_event_data WHERE user_id = ? AND photo_url IS NOT NULL",
       [userId]
     )).map((r) => r.photo_url);
+    // Throws if Stripe can't cancel, which stops the deletion: nobody should pay for a deleted account.
+    await cancelStripeFor(conn, userId);
     await conn.beginTransaction();
     // Other people's public links that show this user stop working.
     await revokeShares(conn, `user:${userId}`);
@@ -2113,6 +2116,9 @@ registerSynastryRoutes(app, {
 
 // 8c2. Meet people: discovery, messages, blocking, reports (see meet.js)
 registerMeetRoutes(app, { pool, supabase });
+
+// 8c3. Pythia Plus: website checkout and subscription status (see plus-stripe.js)
+registerPlusRoutes(app, { pool, supabase });
 
 // 8d. Link previews for shared comparisons (see share-preview.js)
 registerSharePreview(app, { pool });
