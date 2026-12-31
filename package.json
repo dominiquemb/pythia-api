@@ -16,7 +16,7 @@
     "express": "^5.1.0",
     "google-auth-library": "^10.9.1",
     "luxon": "^3.7.1",
-    "mariadb": "^3.4.5",
+    "mariadb": "^3.5.4",
     "node-fetch": "^3.3.2",
     "sharp": "^0.34.5",
     "swisseph": "^0.5.17"
