@@ -1,7 +1,7 @@
 # Pythia server
 
 The server behind [Pythia](https://pythia-astrology.com), an astrology app: birth charts, chart comparisons,
-zodiacal releasing reports and chat. The website is in [pythia-frontend](https://github.com/dominiquemb/pythia-frontend).
+zodiacal releasing reports, personal yearly horoscopes and chat. The website is in [pythia-frontend](https://github.com/dominiquemb/pythia-frontend).
 
 ## License
 
@@ -14,7 +14,7 @@ If you run a changed version as a service, the license requires you to offer its
 It builds on:
 
 - [Swiss Ephemeris](https://www.astro.com/swisseph/) by Astrodienst, through [swisseph](https://github.com/mivion/swisseph), for planetary positions
-- [Stellium](https://github.com/katelouie/stellium) (AGPL-3.0) for zodiacal releasing, see [releasing/README.md](releasing/README.md)
+- [Stellium](https://github.com/katelouie/stellium) (AGPL-3.0) for zodiacal releasing and the yearly horoscopes (horoscope/year.py), see [releasing/README.md](releasing/README.md)
 - the [Astrology Skill](https://github.com/wvanderen/astrology-skill) references (MIT), which informed the synastry wording
 
 ## Running it

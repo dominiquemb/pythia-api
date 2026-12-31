@@ -18,6 +18,7 @@ const { trackVertexRequest } = require("./vertex-usage");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const { registerMeetRoutes } = require("./meet");
 const { registerReleasingRoutes } = require("./releasing-report");
+const { registerHoroscopeRoutes } = require("./horoscope-report");
 const { registerSharePreview } = require("./share-preview");
 const path = require("path");
 const { GoogleAuth } = require("google-auth-library");
@@ -2080,6 +2081,7 @@ app.delete("/api/account", async (req, res) => {
       "user_profiles",
       "synastry_summaries",
       "releasing_reports",
+      "horoscope_reports",
       "plus_members",
     ]) {
       const result = await conn.query(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
@@ -2132,6 +2134,11 @@ registerAppUpdateRoutes(app);
 
 // 8c4. Zodiacal releasing reports, for Plus members (see releasing-report.js)
 registerReleasingRoutes(app, {
+  pool, supabase, getVertexClient, getVertexGenerateContentUrl, dailyQueryLimit: DAILY_QUERY_LIMIT,
+});
+
+// 8c5. Personal horoscopes for a calendar year, for Plus members (see horoscope-report.js)
+registerHoroscopeRoutes(app, {
   pool, supabase, getVertexClient, getVertexGenerateContentUrl, dailyQueryLimit: DAILY_QUERY_LIMIT,
 });
 

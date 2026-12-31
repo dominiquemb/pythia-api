@@ -523,4 +523,4 @@ function registerReleasingRoutes(app, { pool, supabase, getVertexClient, getVert
   }));
 }
 
-module.exports = { registerReleasingRoutes, readRange, selectPeriods, libraryReport, readSign, SIGNS };
+module.exports = { registerReleasingRoutes, readRange, selectPeriods, libraryReport, readSign, SIGNS, createVoice, safeName };
