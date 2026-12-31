@@ -105,6 +105,8 @@ function overview(name, chart, selected, { from, to }) {
   const count = (kind) => selected.keyDates.filter((k) => k.kind === kind && k.level < 3).length;
   const n = (c, one) => `${c || "no"} ${one}${c === 1 ? "" : "s"}`;
   lines.push(`Between ${longDate(from)} and ${longDate(to)} there ${count("peak") === 1 ? "is" : "are"} ${n(count("peak"), "peak period")}, ${n(count("loosing"), "loosing")} of the bond and ${n(count("chapter"), "new life chapter")}, counting chapters and their sub-periods.`);
+  const short = selected.keyDates.filter((k) => k.kind === "peak" && k.level === 3).length;
+  if (short) lines.push(`The shorter periods, which last weeks rather than months or years, include ${short} smaller peak${short === 1 ? "" : "s"}.`);
   lines.push(`This is a ${chart.sect} chart with the Lot of Spirit in ${chart.lots.Spirit.sign} and the Lot of Fortune in ${chart.lots.Fortune.sign}.`);
   return lines.join("\n");
 }
