@@ -1,0 +1,51 @@
+{
+  "lots": {
+    "Spirit": { "title": "Spirit: career and direction", "intro": "Releasing from the Lot of Spirit is traditionally read for work, choices, reputation and the direction you set for yourself." },
+    "Fortune": { "title": "Fortune: body and circumstances", "intro": "Releasing from the Lot of Fortune is traditionally read for the body, energy, money and the circumstances that come to you rather than the ones you choose." }
+  },
+  "signs": {
+    "Aries": { "ruler": "Mars", "style": "direct and fast. Beginnings, independence and acting before every detail is settled come naturally now, and patience takes more effort", "try": "Start the thing you have been circling, and pick one contest worth having." },
+    "Taurus": { "ruler": "Venus", "style": "steady and practical. What you can build, keep and enjoy matters more than what is new, and progress is slow but tends to last", "try": "Invest in something meant to last, and notice where comfort has become stubbornness." },
+    "Gemini": { "ruler": "Mercury", "style": "curious and busy. Conversation, learning, writing and running several things at once set the pace, and focus is the thing in short supply", "try": "Follow your questions, then choose two or three to finish." },
+    "Cancer": { "ruler": "Moon", "style": "protective and personal. Home, care, memory and belonging weigh more in your decisions, and moods are useful information", "try": "Look after your foundations first, and let people look after you too." },
+    "Leo": { "ruler": "Sun", "style": "visible and wholehearted. Recognition, creativity and leading from the front are the themes, and staying in the background is harder", "try": "Put your name on your work, and share the credit freely." },
+    "Virgo": { "ruler": "Mercury", "style": "careful and useful. Skill, craft, analysis and putting things in order pay off, and self-criticism is the trap", "try": "Improve one real process, and decide in advance what good enough looks like." },
+    "Libra": { "ruler": "Venus", "style": "relational and diplomatic. Partnership, fairness, taste and agreement shape what happens, and decisions made alone feel incomplete", "try": "Choose your collaborators carefully, and say what you want before you compromise." },
+    "Scorpio": { "ruler": "Mars", "style": "intense and private. Trust, power, shared resources and getting to the bottom of things come forward, and half measures don't satisfy", "try": "Deal with one thing you have been avoiding, and be deliberate about whom you confide in." },
+    "Sagittarius": { "ruler": "Jupiter", "style": "expansive and searching. Travel, study, belief and the bigger picture open up, and small limits chafe", "try": "Aim at something bigger than your current map, and check the details with someone practical." },
+    "Capricorn": { "ruler": "Saturn", "style": "disciplined and ambitious. Structure, responsibility and long-term goals set the tone, and results come from persistence", "try": "Commit to one long goal, and schedule rest as seriously as work." },
+    "Aquarius": { "ruler": "Saturn", "style": "independent and systematic. Ideas, communities and doing things your own way matter, and distance can be a strength or a habit", "try": "Find the group your idea belongs in, and stay in touch with the people close to you." },
+    "Pisces": { "ruler": "Jupiter", "style": "imaginative and porous. Compassion, art, faith and letting things dissolve are the themes, and firm boundaries take work", "try": "Make room for imagination, and put your limits in writing." }
+  },
+  "houses": {
+    "1": "yourself: identity, health, appearance and how you meet the world",
+    "2": "money, possessions and what you rely on to support yourself",
+    "3": "siblings, neighbours, daily travel, communication and learning",
+    "4": "home, family, property and your roots",
+    "5": "children, creativity, pleasure and romance",
+    "6": "daily work, duties, routines and looking after your health",
+    "7": "partnership, marriage, clients and open rivals",
+    "8": "shared money, debts, inheritance and facing endings",
+    "9": "travel, higher study, publishing, law and belief",
+    "10": "career, reputation and what you are known for",
+    "11": "friends, allies, communities and hopes for the future",
+    "12": "solitude, rest, hidden matters and what happens behind the scenes"
+  },
+  "planets": {
+    "Sun": "visibility, confidence and authority",
+    "Moon": "feelings, the body, family and everyday change",
+    "Mercury": "communication, trade, study and problem solving",
+    "Venus": "relationships, pleasure, art and agreement",
+    "Mars": "drive, conflict, courage and urgency",
+    "Jupiter": "growth, support, teaching and good openings",
+    "Saturn": "limits, responsibility, endurance and structure"
+  },
+  "angles": {
+    "1": "This sign holds your Lot of Fortune, so the period counts as angular: events tend to be more noticeable and closer to home than in quieter periods.",
+    "4": "This sign is 4th from your Lot of Fortune, so the period is moderately active. It often works as groundwork for what becomes visible later.",
+    "7": "This sign is 7th from your Lot of Fortune, so the period is active, often through other people, agreements and responses from outside.",
+    "10": "This sign is 10th from your Lot of Fortune. That makes it a peak period, the kind traditionally linked with the most visible and consequential stretches of a life. A peak marks importance, not a guarantee that everything is pleasant."
+  },
+  "loosing": "This is a loosing of the bond: instead of continuing in order, the sequence jumps to the opposite sign. It is traditionally read as a turning point, when one storyline breaks off and another takes over.",
+  "practice": "Releasing describes emphasis and timing, not fixed events. The most useful way to test it is to look back first: run a report for years you remember well, and see whether the peaks and turning points match what happened."
+}

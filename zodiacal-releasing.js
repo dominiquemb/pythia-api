@@ -79,4 +79,4 @@ ${charts.map((c, i) => describe(usable[i].label, c)).join("\n\n")}`;
   }
 }
 
-module.exports = { asksAboutReleasing, toInput, releasingContext };
+module.exports = { asksAboutReleasing, toInput, releasingContext, calculate: run };

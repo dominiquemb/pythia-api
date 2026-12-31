@@ -14,6 +14,7 @@ const { registerPlusRoutes, cancelStripeFor, keepRawBody } = require("./plus-str
 const { addProgressedCharts } = require("./progressed-charts");
 const { registerSynastryRoutes, deletePhotoByUrl, revokeShares } = require("./synastry");
 const { registerMeetRoutes } = require("./meet");
+const { registerReleasingRoutes } = require("./releasing-report");
 const { registerSharePreview } = require("./share-preview");
 const path = require("path");
 const { GoogleAuth } = require("google-auth-library");
@@ -2074,6 +2075,7 @@ app.delete("/api/account", async (req, res) => {
       "user_query_stats",
       "user_profiles",
       "synastry_summaries",
+      "releasing_reports",
       "plus_members",
     ]) {
       const result = await conn.query(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
@@ -2119,6 +2121,11 @@ registerMeetRoutes(app, { pool, supabase });
 
 // 8c3. Pythia Plus: website checkout and subscription status (see plus-stripe.js)
 registerPlusRoutes(app, { pool, supabase });
+
+// 8c4. Zodiacal releasing reports, for Plus members (see releasing-report.js)
+registerReleasingRoutes(app, {
+  pool, supabase, getVertexClient, getVertexGenerateContentUrl, dailyQueryLimit: DAILY_QUERY_LIMIT,
+});
 
 // 8d. Link previews for shared comparisons (see share-preview.js)
 registerSharePreview(app, { pool });

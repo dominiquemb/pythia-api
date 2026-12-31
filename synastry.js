@@ -3,6 +3,7 @@
 const crypto = require("crypto");
 const express = require("express");
 const { generateWithRetry } = require("./vertex-generation");
+const { createAiQuota } = require("./ai-quota");
 const { chartHouses, houseOverlays } = require("./synastry-houses");
 const { buildComparisonReading, FEATURED_POINTS, featuredContacts, closestContacts, featuredSection, houseSection } = require("./synastry-reading");
 //
@@ -434,28 +435,7 @@ function registerSynastryRoutes(app, deps) {
 
   const quotaMessage = () => httpError(429, "You’ve reached your daily AI question limit. Turn off Use AI to compare from the library.");
 
-  async function checkAiQuota(conn, userId) {
-    const rows = await conn.query(
-      "SELECT queries_today FROM user_query_stats WHERE user_id = ? AND DATE(last_query_timestamp) = CURRENT_DATE",
-      [userId]
-    );
-    if (Number(rows[0]?.queries_today ?? 0) >= dailyQueryLimit) throw quotaMessage();
-  }
-
-  async function chargeAiComparison(conn, userId) {
-    await conn.query(
-      "INSERT INTO user_query_stats (user_id, queries_today, last_query_timestamp) VALUES (?, 0, NOW()) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id)",
-      [userId]
-    );
-    const result = await conn.query(
-      `UPDATE user_query_stats
-         SET queries_today = IF(DATE(last_query_timestamp) = CURRENT_DATE, queries_today + 1, 1),
-             last_query_timestamp = NOW()
-       WHERE user_id = ? AND (DATE(last_query_timestamp) <> CURRENT_DATE OR queries_today < ?)`,
-      [userId, dailyQueryLimit]
-    );
-    if (!result.affectedRows) throw quotaMessage();
-  }
+  const quota = createAiQuota(dailyQueryLimit, quotaMessage);
 
   async function buildAiReading({ labelA, labelB, chartA, chartB, calculated, relationship }) {
     const groups = FEATURED_POINTS.map(point => ({ point, contacts: featuredContacts(calculated, point) }));
@@ -529,14 +509,14 @@ function registerSynastryRoutes(app, deps) {
       chartA: subjectA.chart, chartB: subjectB.chart,
       calculated: synastryAspects(subjectA.chart, subjectB.chart), relationship,
     };
-    if (useAI) await checkAiQuota(conn, userId);
+    if (useAI) await quota.check(conn, userId);
     const { summary, ...prosCons } = useAI ? await buildAiReading(input) : buildComparisonReading(input);
 
     // Keep the AI charge and saved reading together, including when comparisons run concurrently.
     if (useAI) await conn.beginTransaction();
     let saved;
     try {
-      if (useAI) await chargeAiComparison(conn, userId);
+      if (useAI) await quota.charge(conn, userId);
       saved = await conn.query(
         `INSERT INTO synastry_summaries (user_id, subject_a, subject_b, label_a, label_b, relationship, summary, pros_cons)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
