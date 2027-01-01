@@ -10,6 +10,7 @@ const cityTimezones = require("city-timezones");
 const { createClient } = require("@supabase/supabase-js");
 const { generateWithRetry } = require("./vertex-generation");
 const { releasingForUser } = require("./plus");
+const { takeChat, registerChatLimitRoutes } = require("./chat-limit");
 const { registerPlusRoutes, cancelStripeFor, keepRawBody } = require("./plus-stripe");
 const { registerApplePlusRoutes } = require("./plus-apple");
 const { registerAppUpdateRoutes } = require("./app-updates");
@@ -959,6 +960,7 @@ app.post("/api/query", async (req, res) => {
   const modelQuestion = getMessageTextForModel(requestQuestion, attachedFiles);
 
   let conn;
+  let chat;
 
   if (!authorization) {
     return res.status(400).json({
@@ -1087,6 +1089,9 @@ app.post("/api/query", async (req, res) => {
         parts.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
       }
     }
+    chat = await takeChat(conn, userId);
+    if (!chat.ok) return res.status(429).json({ error: chat.message, limitReached: true, chats: chat.status });
+
     const vertexClient = await getVertexClient();
     const geminiResponse = await generateWithRetry(vertexClient, getVertexGenerateContentUrl(), {
       contents: [{ role: "user", parts }],
@@ -1097,7 +1102,7 @@ app.post("/api/query", async (req, res) => {
     const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
     if (!text) {
-      if (conn) conn.release();
+      await chat.refund();
       return res
         .status(500)
         .json({ error: "The response from the AI was empty or malformed." });
@@ -1118,8 +1123,9 @@ app.post("/api/query", async (req, res) => {
       await conn.query(insertQuery, [userId]);
     }
 
-    res.json({ response: text });
+    res.json({ response: text, chats: chat.status });
   } catch (err) {
+    await chat?.refund();
     if (err?.status === 503) return res.status(503).json({ error: err.message });
     console.error("Server Error:", err);
     res
@@ -1261,6 +1267,7 @@ const resolveConversationId = async (
 // POST /api/chat - Submit a chat message and get AI response
 app.post("/api/chat", async (req, res) => {
   let conn;
+  let chat;
   const { authorization } = req.headers;
   const {
     userId,
@@ -1473,6 +1480,9 @@ app.post("/api/chat", async (req, res) => {
       }
     }
 
+    chat = await takeChat(conn, userId);
+    if (!chat.ok) return res.status(429).json({ error: chat.message, limitReached: true, chats: chat.status });
+
     const vertexClient = await getVertexClient();
     const geminiResponse = await generateWithRetry(vertexClient, getVertexGenerateContentUrl(), {
       contents: [{ role: "user", parts }],
@@ -1554,10 +1564,12 @@ app.post("/api/chat", async (req, res) => {
       response: text,
       messageId: messageId,
       conversationId: targetConversationId,
-      saved: saveToHistory
+      saved: saveToHistory,
+      chats: chat.status
     });
 
   } catch (err) {
+    await chat?.refund();
     const statusCode = Number.isInteger(err?.response?.status)
       ? err.response.status
       : Number.isInteger(err?.status)
@@ -2085,6 +2097,7 @@ app.delete("/api/account", async (req, res) => {
       "releasing_reports",
       "horoscope_reports",
       "plus_members",
+      "chat_usage",
     ]) {
       const result = await conn.query(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
       counts[table] = result.affectedRows;
@@ -2130,6 +2143,9 @@ registerMeetRoutes(app, { pool, supabase });
 // 8c3. Pythia Plus: website checkout and subscription status (see plus-stripe.js)
 registerPlusRoutes(app, { pool, supabase });
 registerApplePlusRoutes(app, { pool, supabase });
+
+// Monthly chat limits (see chat-limit.js)
+registerChatLimitRoutes(app, { pool, supabase });
 
 // Direct updates for the phone app (see app-updates.js)
 registerAppUpdateRoutes(app);
