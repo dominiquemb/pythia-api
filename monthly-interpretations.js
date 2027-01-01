@@ -126,4 +126,48 @@ const angles = {
   opposition: "which means they face each other and ask you to find a balance",
 };
 
-module.exports = { love, drive, work, quietWork, newMoon, fullMoon, tips, angles };
+/** The biggest days of a month. What the day is for, by the point it touches: when it is easy, then when it is testing. */
+const dayTitle = {
+  Sun: ["a day to be seen", "a day to hold steady"], Moon: ["a day for the people you love", "a day to be gentle with feelings"],
+  Mercury: ["a day to speak up", "a day to think twice"], Venus: ["a day for love and pleasure", "a day to be patient in love"],
+  Mars: ["a day for courage", "a day to keep your cool"], Jupiter: ["a day for hope and luck", "a day to keep things in proportion"],
+  Saturn: ["a day when patience pays", "a day to respect your limits"], ASC: ["a day to step forward", "a day to meet others halfway"],
+  MC: ["a big day for work", "a day to be careful at work"], Uranus: ["a day to do it your way", "a day of restlessness"],
+  Neptune: ["a day to follow your imagination", "a day to check the facts"], Pluto: ["a day to trust your strength", "a day to let go of control"],
+};
+/** What each planet brings when it arrives. */
+const arrives = {
+  Sun: ["The Sun shines a light on whatever it touches, so what you do now is noticed.", "The Sun makes things plain, including the ones you would have left alone."],
+  Mercury: ["Mercury speeds up messages and ideas, and the right words come sooner than usual.", "Mercury fills the day with questions, and not every answer will be ready."],
+  Venus: ["Venus softens the mood and makes people more willing to say yes.", "Venus makes you want harmony so much that you may agree to something you don’t want."],
+  Mars: ["Mars brings drive, and something that has been stuck can finally move.", "Mars raises the temperature, so small things can feel like big ones."],
+  Jupiter: ["Jupiter makes room for more, and it often works through a generous person or a well-timed offer.", "Jupiter makes everything bigger, including promises, appetites and bills."],
+  Saturn: ["Saturn rewards what you have built properly, and what you settle now tends to last.", "Saturn asks what is realistic, and the answer may be slower or smaller than you hoped."],
+  Uranus: ["Uranus likes surprises, and this one is more likely to free you than to upset you.", "Uranus interrupts routines, so the day may not go the way you planned it."],
+  Neptune: ["Neptune opens your intuition, and you may simply know something before you can explain it.", "Neptune makes things hazy, and people may be telling you half of the story."],
+  Pluto: ["Pluto works below the surface, and you may find more strength there than you expected.", "Pluto brings hidden feelings to light, and someone may try to control the outcome."],
+};
+/** How to use the day. */
+const dayUse = {
+  Sun: ["Put your name on something, ask for what you have earned, or spend the day exactly as you like. If you have been waiting for a sign to begin, this will do.", "You may feel overlooked or pushed to prove yourself. Do one thing well and let that be enough, because a quiet result will say more than an argument."],
+  Moon: ["Call your family, invite friends round or make your home nicer for the evening. If you have something tender to say, it is likely to be received kindly.", "Old feelings can be stirred by something small, such as a tone of voice. Keep the evening simple, and wait until you have slept before you decide what it meant."],
+  Mercury: ["Book the interview, have the talk, send the application or sign up for the class. Something you hear today may be useful for a long time.", "A message may be misread, by you or by someone else. Ask one more question than usual, and leave signatures and final answers for another day if you can."],
+  Venus: ["Plan a date, dress up, or buy the thing you have wanted for a long time and can afford. If there has been distance between you and someone, a small gesture can close it.", "You may want more affection, or more comfort, than is on offer right now. Say so plainly, and don’t try to buy your way out of the feeling."],
+  Mars: ["Use it for the gym, the big repair, the difficult request or the first step that takes nerve. You will be glad that you moved while you had the energy.", "Someone may cut in, contradict you or keep you waiting. Give the irritation something physical to do, and save your reply for when you are calmer."],
+  Jupiter: ["Ask the larger question, apply for the better place or start planning the trip. Even if the answer takes time, you will have opened the door.", "You may be tempted to say yes to all of it. Choose the one thing that still looks good after you have counted the cost."],
+  Saturn: ["Sign the long agreement, finish the hard chapter or ask someone older for advice. What looks like a small step now can carry weight for years.", "You may feel tired, or as if everyone is leaning on you. Do what is truly yours, and hand back what isn’t."],
+  ASC: ["Introduce yourself, have your picture taken or make the first visit. People form a good opinion of you quickly, so go where you would like to be known.", "Someone close may want something different from what you want. Listen first, then say your side once and clearly."],
+  MC: ["Present the work, ask about the promotion or make your announcement. If nothing is planned, tell one useful person what you are working towards.", "A manager, a client or a deadline may ask for more than is fair. Stay factual, write down what was agreed, and don’t resign in your head."],
+  Uranus: ["Change one rule you have been living by for no good reason. An unusual idea deserves a serious try.", "You may want to throw everything out at once. Change one thing today and give yourself a month for the others."],
+  Neptune: ["Make music, pray, paint, walk by the water or help someone. What moves you today is worth following.", "Don’t lend money or make a promise because of a beautiful story. Enjoy the dream, and read it again in daylight."],
+  Pluto: ["Face the task or the conversation you have been avoiding, because you are strong enough for it now.", "You can’t decide for other people, however clearly you see it. Put your effort into what is in your own hands."],
+};
+
+/** Retrogrades in the look ahead: what the stretch is for, and what it means when the planet moves forward again. */
+const turning = {
+  Mercury: ["That stretch suits checking, repairing and answering old messages.", "contracts, purchases and new plans are easier to get right the first time"],
+  Venus: ["That stretch is for finding out what, and whom, you truly value.", "you can judge a new romance or a large purchase with clearer eyes"],
+  Mars: ["Use that stretch to prepare, practise and mend what keeps breaking.", "effort starts to show results, so save the launch or the big push for then"],
+};
+
+module.exports = { love, drive, work, quietWork, newMoon, fullMoon, tips, angles, dayTitle, arrives, dayUse, turning };

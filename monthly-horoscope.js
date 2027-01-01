@@ -44,6 +44,75 @@ function visits(chart, planet, first, last, { when }, write, between = " ") {
   return spells.map((s, i) => (i ? `From ${when.day(s.start)}, ${planet} moves on to ${phrase(s.house)}. ` : `${planet} is ${spells.length > 1 ? "first " : ""}in the part of your chart about ${phrase(s.house)}. `) + write(s.house)).join(between);
 }
 
+const shift = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
+const daysApart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
+const quickWeight = (t) => POINT_WEIGHT[t.point] * PLANET_WEIGHT[t.planet] * (t.aspect === "conjunction" ? 1.4 : 1);
+
+/** The two or three days that matter most, always with the best one among them, each explained properly. */
+function biggestDays(chart, inMonth, { when, voice }) {
+  const moons = chart.moons.filter((m) => inMonth(m.date));
+  const all = [
+    ...prepare(chart).flatMap((t) => t.exact.filter(inMonth).map((date) => ({ ...t, date, slow: true, score: 10 + t.weight }))),
+    ...chart.quick.map((t) => ({ ...t, kind: quickKind(t), score: quickWeight(t) })),
+  ].map((t) => ({ ...t, score: t.score + (moons.some((m) => daysApart(m.date, t.date) <= 1) ? 2 : 0) })).sort((a, b) => b.score - a.score);
+  const best = all.find((t) => t.kind === "easy"), chosen = best ? [best] : [];
+  for (const t of all) {
+    if (chosen.length === 3) break;
+    if (chosen.every((c) => daysApart(c.date, t.date) >= 3 && c.point !== t.point && c.planet !== t.planet)) chosen.push(t);
+  }
+  if (!chosen.length) return "No single day stands far above the others this month, so follow the weeks below and choose your own moments.";
+  const days = chosen.sort((a, b) => a.date.localeCompare(b.date)).map((t) => {
+    const i = t.kind === "easy" ? 0 : 1, place = t.point === t.planet ? "the place it held when you were born" : own(t);
+    const a = t.aspect === "opposition" ? "an opposition" : `a ${t.aspect}`, planet = t.planet === "Sun" ? "The Sun" : t.planet;
+    const moon = moons.find((m) => daysApart(m.date, t.date) <= 1);
+    const friend = chart.quick.find((q) => q.planet !== t.planet && q.point !== t.point && quickKind(q) === t.kind && daysApart(q.date, t.date) <= 1);
+    const parts = [
+      t.slow ? voice.vary("bigSlow", [`${planet} makes an exact ${t.aspect} to ${place}, which doesn’t happen often.`, `This is the day ${planet} lines up exactly with ${place}, in ${a}.`, `${planet} and ${place.replace("it held", `${planet} held`)} meet in an exact ${t.aspect}.`])
+        : voice.vary("bigQuick", [`${planet} makes ${a} to ${place}.`, `${planet} reaches ${place}, in ${a}.`]),
+      t.planet === "Sun" && t.point === "Sun" && t.aspect === "conjunction" ? "That makes it your birthday, give or take a day, and the start of your own new year." : "",
+      more.arrives[t.planet][i], more.dayUse[t.point][i],
+      moon ? voice.vary("bigMoon", [`The ${moon.phase} moon is close by as well, so feelings run higher than usual.`, `With the ${moon.phase} moon so near, other people will be feeling it too.`]) : "",
+      friend ? `${friend.planet === "Sun" ? "The Sun" : friend.planet} ${t.kind === "easy" ? "helps too, with a friendly" : "adds to it, with a testing"} contact to ${friend.point === friend.planet ? "its own birth place" : own(friend)} around the same time.` : "",
+      t.slow ? voice.vary("bigSlowTime", ["The effect builds for several days beforehand and stays for a week or more afterwards, so you don’t have to do everything at once.", "You can use the whole week around it, because slow planets don’t hurry.", "If the day itself is full, the days on each side carry the same message."])
+        : voice.vary("bigQuickTime", [`It passes quickly, so plan for the day itself or the one before.`, `The feeling lasts a day or two at most.`, "By the next day or so it has moved on."]),
+    ];
+    return `### ${when.day(t.date)}, ${more.dayTitle[t.point][i]}\n\n${parts.filter(Boolean).join(" ")}`;
+  });
+  return `${best ? `If you remember only one date this month, make it ${when.day(best.date)}.` : "These are days to handle with care, and it helps to know about them in advance."}\n\n${days.join("\n\n")}`;
+}
+
+/** What is building after this month. `next` is the following year's chart, so that autumn and winter can look ahead too. */
+function lookingAhead(chart, next, last, current, { when }) {
+  const charts = [chart, next].filter(Boolean), soon = shift(last, 120), year = shift(last, 365);
+  const paragraphs = [];
+
+  const turns = charts.flatMap((c) => c.retrogrades).filter((r, i, all) => all.findIndex((x) => x.planet === r.planet && x.end === r.end) === i)
+    .filter((r) => r.end > last && r.start <= shift(last, 75)).sort((a, b) => (a.planet === "Mercury") - (b.planet === "Mercury") || a.start.localeCompare(b.start)).slice(0, 2);
+  if (turns.length) paragraphs.push(turns.map((r) => {
+    const [during, after] = more.turning[r.planet];
+    return `${r.start <= last ? `${r.planet} stays retrograde until ${when.day(r.end)}.` : `${r.planet} will be retrograde from ${when.day(r.start)} to ${when.day(r.end)}.`} ${during} Once ${r.planet} moves forward again, ${after}. You will notice it most in ${phrase(r.house)}.`;
+  }).join("\n\n"));
+
+  const known = new Set(current.map((t) => `${t.planet}${t.point}${t.aspect}`)), points = new Set();
+  const coming = charts.flatMap((c) => prepare(c).flatMap((t) => t.exact.filter((d) => d > last && d <= soon).map((date) => ({ ...t, date }))))
+    .filter((t) => !known.has(`${t.planet}${t.point}${t.aspect}`)).sort((a, b) => b.weight - a.weight);
+  const pick = (kind) => { const t = coming.find((x) => x.kind === kind && !points.has(x.point)); if (t) points.add(t.point); return t; };
+  const easy = pick("easy"), hard = pick("hard");
+  const eclipse = charts.flatMap((c) => c.eclipses).find((e) => e.date > last && e.date <= shift(last, 185) && e.kind !== "penumbral");
+  const lines = [
+    eclipse && { date: eclipse.date, text: `The next eclipse worth noting, on ${when.day(eclipse.date)}, turns attention to ${phrase(eclipse.house)}, so tidy up loose ends there before it arrives.` },
+    easy && { date: easy.date, text: `Something good is building for ${when.day(easy.date)}, when ${easy.planet} makes a helpful ${easy.aspect} to ${easy.point === easy.planet ? "its own birth place" : own(easy)}. Around then, ${brief(easy)}.` },
+    hard && { date: hard.date, text: `Leave yourself some room around ${when.day(hard.date)}, when ${hard.planet} makes a more demanding ${hard.aspect} to ${hard.point === hard.planet ? "its own birth place" : own(hard)}. At that point, ${brief(hard)}.` },
+  ].filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
+  if (lines.length) paragraphs.push(lines.map((l) => l.text).join(" "));
+
+  // The next part of life Jupiter moves on to, ignoring the break between the two calendar years.
+  const path = charts.flatMap((c) => c.places.Jupiter), now = path.filter((s) => s.start <= last).at(-1);
+  const move = path.find((s) => s.start > last && s.start <= year && s.house !== now.house);
+  if (move) paragraphs.push(`Further ahead, Jupiter, the planet of growth, moves on to ${phrase(move.house)} on ${when.day(move.start)}. ${library.houses[move.house].Jupiter}`);
+  return paragraphs.join("\n\n") || "The next few months look calm, with no large change on the way. It is a good time to keep going with what already works.";
+}
+
 /** Money and work: whatever passes through those houses this month, in order of date. */
 function moneyAndWork(chart, first, last, { when, voice }) {
   const rows = ["Sun", "Mercury", "Venus", "Mars"].flatMap((planet) => chart.places[planet]
@@ -68,7 +137,10 @@ function moonsOf(chart, inMonth, { when, voice }) {
       : isNew ? "A new moon is the start of a cycle and a natural time to begin." : "A full moon is the high point of a cycle, when things show themselves.";
     const told = voice.told.has(meaning) ? "" : `${meaning} `;
     voice.told.add(meaning);
-    return `### ${what} in ${m.sign}, ${when.day(m.date)}\n\nThis one falls in the part of your chart about ${phrase(m.house)}. ${told}${isNew ? more.newMoon[m.house] : more.fullMoon[m.house]}`;
+    const lasts = e ? voice.vary("eclipseLasts", [`The days around ${when.day(m.date)} show you the theme, and the story carries on for about six months.`, `Watch the week around ${when.day(m.date)} for the first signs, and give the rest about half a year.`])
+      : isNew ? voice.vary("newLasts", [`You have about ten days to make that start. The moon is growing until the full moon, and the time up to ${when.day(shift(m.date, 10))} is the strongest.`, `The best time to act on it runs from ${when.day(m.date)} to about ${when.day(shift(m.date, 10))}.`])
+        : voice.vary("fullLasts", [`You may sense it from about ${when.day(shift(m.date, -2))}, and it settles by about ${when.day(shift(m.date, 5))}.`, `Its effect is strongest for two days on either side and has mostly faded by ${when.day(shift(m.date, 5))}.`]);
+    return `### ${what} in ${m.sign}, ${when.day(m.date)}\n\nThis one falls in the part of your chart about ${phrase(m.house)}. ${told}${isNew ? more.newMoon[m.house] : more.fullMoon[m.house]} ${lasts}`;
   }).join("\n\n");
 }
 
@@ -89,7 +161,7 @@ function bestDays(chart, title) {
   return rows.length ? rows.join("\n") : "No day stands out this month, so choose the ones that suit you.";
 }
 
-function monthlyReport(name, chart, month) {
+function monthlyReport(name, chart, month, nextYear) {
   const year = Number(month.slice(0, 4)), title = MONTHS[Number(month.slice(5)) - 1];
   const days = new Date(Date.UTC(year, Number(month.slice(5)), 0)).getUTCDate();
   const iso = (d) => `${month}-${String(d).padStart(2, "0")}`;
@@ -139,7 +211,7 @@ function monthlyReport(name, chart, month) {
     for (const m of chart.moons.filter((x) => inWeek(x.date) && !chart.eclipses.some((e) => e.date === x.date))) rows.push({ date: m.date, text: m.phase === "new"
       ? `The new moon on ${when.day(m.date)} is a good moment to ${library.houses[m.house].new}.` : `The full moon on ${when.day(m.date)} ${library.houses[m.house].full}.` });
     const seen = new Map();
-    const best = chart.quick.filter((t) => inWeek(t.date)).map((t) => ({ ...t, w: POINT_WEIGHT[t.point] * PLANET_WEIGHT[t.planet] * (t.aspect === "conjunction" ? 1.4 : 1) })).sort((x, y) => y.w - x.w)
+    const best = chart.quick.filter((t) => inWeek(t.date)).map((t) => ({ ...t, w: quickWeight(t) })).sort((x, y) => y.w - x.w)
       .filter((t) => { const n = seen.get(t.planet) || 0; seen.set(t.planet, n + 1); return n < 2; }).slice(0, 4);
     for (const t of best) {
       const text = quick[t.planet][t.point][quickKind(t) === "easy" ? 0 : 1], place = t.point === t.planet ? `its own place in your birth chart` : own(t);
@@ -160,6 +232,7 @@ function monthlyReport(name, chart, month) {
 
   return [
     `## ${title} at a glance\n\n${name}, here is your month. ${glance.join(" ")}`,
+    `## Your biggest days\n\n${biggestDays(chart, inMonth, ctx)}`,
     `## What is shaping your month\n\n${shaping}`,
     `## Love and company\n\n${visits(chart, "Venus", first, last, ctx, (h) => `${venus[h]} ${more.love[h]}`, "\n\n")}${about("Venus")}`,
     `## Energy and drive\n\n${visits(chart, "Mars", first, last, ctx, (h) => `${capital(library.houses[h].Mars)}. ${more.drive[h]}`)}${about("Mars")}`,
@@ -168,6 +241,7 @@ function monthlyReport(name, chart, month) {
     `## The new and full moons\n\n${moonsOf(chart, inMonth, ctx)}`,
     `## Week by week\n\n${weeks.join("\n\n")}`,
     `## Good days and gentle days\n\n${bestDays(chart, title)}`,
+    `## Looking ahead\n\n${lookingAhead(chart, nextYear, last, slow, ctx)}`,
     `## Dates to circle\n\n${circle.join("\n")}\n\nA horoscope describes tendencies and good moments, not fixed events. What you do with them is up to you.`,
   ].join("\n\n");
 }
@@ -197,8 +271,9 @@ function registerMonthlyHoroscopeRoutes(app, { pool, supabase, now = () => new D
     const { latitude: lat, longitude: lng } = natal.meta;
     // Without a birth time or place the houses are counted from the Sun's sign, as in a newspaper horoscope.
     const timeKnown = hasKnownTime(natal) && Number.isFinite(lat) && Number.isFinite(lng);
-    const chart = await calculate({ utc, born, lat: timeKnown ? lat : 0, lng: timeKnown ? lng : 0, timeKnown, timeZone, year: Number(month.slice(0, 4)), quick: month });
-    res.json({ eventId, label: event.label, month, title: `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`, timeKnown, sunSign: chart.natal.Sun.sign, calendar: calendarOf(chart, month), summary: monthlyReport(safeName(event.label), chart, month) });
+    const person = { utc, born, lat: timeKnown ? lat : 0, lng: timeKnown ? lng : 0, timeKnown, timeZone }, year = Number(month.slice(0, 4));
+    const [chart, next] = await Promise.all([calculate({ ...person, year, quick: month }), calculate({ ...person, year: year + 1 })]);
+    res.json({ eventId, label: event.label, month, title: `${MONTHS[Number(month.slice(5)) - 1]} ${month.slice(0, 4)}`, timeKnown, sunSign: chart.natal.Sun.sign, calendar: calendarOf(chart, month), summary: monthlyReport(safeName(event.label), chart, month, next) });
   }));
 }
 

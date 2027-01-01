@@ -68,14 +68,41 @@ real("a chart without a birth time still gets one, counted from its Sun sign", a
   expect(body.summary).toMatch(/Friends and future plans take the lead/);
 });
 
+const report = async (month, utc, lat, lng, timeKnown) => {
+  const person = { timeZone: "Europe/Paris", born: utc.slice(0, 10), utc, lat, lng, timeKnown }, year = Number(month.slice(0, 4));
+  return monthlyReport("Ana", ...await Promise.all([calculate({ ...person, year, quick: month }), month, calculate({ ...person, year: year + 1 })]));
+};
+const part = (text, title) => text.split(`## ${title}\n\n`)[1].split("\n\n## ")[0];
+
+test("every planet and point a big day can have is worded", () => {
+  const more = require("../monthly-interpretations");
+  const points = ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "ASC", "MC", "Uranus", "Neptune", "Pluto"];
+  for (const p of points) { expect(more.dayTitle[p]).toHaveLength(2); for (const t of more.dayUse[p]) expect(t).toMatch(/^[A-Z].*\.$/); }
+  for (const p of points.filter((x) => !["Moon", "ASC", "MC"].includes(x))) for (const t of more.arrives[p]) expect(t).toMatch(/^[A-Z].*\.$/);
+});
+
+real("big days stand out, moons have an end date, and the look ahead crosses into the next year", async () => {
+  const [december, january] = await Promise.all(["2026-12", "2027-01"].map((m) => report(m, "1990-03-14T08:25", 48.85, 2.35, true)));
+  const days = part(january, "Your biggest days"), best = days.match(/only one date this month, make it (January \d+)\./)[1];
+  expect(days).toContain(`### ${best}, a `);
+  expect(days.match(/^### /gm)).toHaveLength(3);
+  expect(part(january, "The new and full moons")).toMatch(/January 17/);
+  expect(part(january, "The new and full moons")).toMatch(/January 27/);
+  expect(part(january, "Looking ahead")).toMatch(/Mars stays retrograde until April 1\./);
+  expect(part(january, "Looking ahead")).toMatch(/Jupiter, the planet of growth, moves on to .* on July 26\./);
+  expect(part(december, "Looking ahead")).toMatch(/Mars will be retrograde from January 10, 2027 to April 1, 2027\./);
+});
+
 const CHARTS = [["1990-03-14T08:25", 48.85, 2.35, true], ["1946-07-06T11:26", 41.3, -72.9, true], ["2004-02-29T21:10", -33.9, 151.2, false], ["1986-11-02T03:40", 64.1, -21.9, true]];
 real("every month reads as clean prose for different charts", async () => {
   const months = ["2026-12", "2027-01", "2027-02", "2027-06", "2027-08", "2027-10"];
-  const texts = await Promise.all(CHARTS.flatMap(([utc, lat, lng, timeKnown], i) => months.filter((_, m) => (m + i) % 2 === 0 || m < 2).map(async (month) =>
-    [month, monthlyReport("Ana", await calculate({ year: Number(month.slice(0, 4)), quick: month, timeZone: "Europe/Paris", born: utc.slice(0, 10), utc, lat, lng, timeKnown }), month)])));
+  // Two at a time, so that the other test files running alongside get their share of the processor.
+  const jobs = CHARTS.flatMap((chart, i) => months.filter((_, m) => (m + i) % 2 === 0 || m < 2).map((month) => [month, chart])), texts = [];
+  while (jobs.length) texts.push(...await Promise.all(jobs.splice(0, 2).map(async ([month, chart]) => [month, await report(month, ...chart)])));
+  expect(texts).toHaveLength(16);
   for (const [, text] of texts) {
     expect(text).not.toMatch(/undefined|NaN|null|\[object|\.\.|\. [a-z]|  |,,| ,|\bMC\b|\bASC\b/);
-    expect(text.match(/^## /gm)).toHaveLength(10);
+    expect(text.match(/^## /gm)).toHaveLength(12);
     expect(text.match(/^### \w+ \d+ to \d+$/gm)).toHaveLength(4);
     expect(text.split(/\s+/).length).toBeGreaterThan(800);
     const counts = text.split(/(?<=[.?!])\s+/).filter((x) => x.length > 60).reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
