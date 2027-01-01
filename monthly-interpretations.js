@@ -170,4 +170,42 @@ const turning = {
   Mars: ["Use that stretch to prepare, practise and mend what keeps breaking.", "effort starts to show results, so save the launch or the big push for then"],
 };
 
-module.exports = { love, drive, work, quietWork, newMoon, fullMoon, tips, angles, dayTitle, arrives, dayUse, turning };
+/** What Venus brings to each house, for the part about love. */
+const venus = {
+  1: "You are easy to like at the moment, and a little care for your appearance goes a long way. Let people come to you.",
+  2: "Affection shows itself in practical ways, such as a good meal, a thoughtful gift or simply being reliable. Enjoy nice things within your budget.",
+  3: "Flirting happens in messages and small conversations. If you are in a relationship, talk more and assume less.",
+  4: "Love is cosiest at home. Cook together, invite someone over, or be gentle with a relative you have been missing.",
+  5: "This is one of the most romantic placements there is. Go on the date, plan the evening, and let yourself enjoy being wanted.",
+  6: "Small kindnesses count for more than big declarations. Someone you see in your daily routine may turn out to be good company.",
+  7: "Relationships are at their sweetest, and it is easier to find the right words. Make peace, make plans or make a proposal.",
+  8: "Closeness goes deeper now. Share something you usually keep to yourself with someone who has earned it.",
+  9: "Love likes a change of scenery. Someone from another place or background may charm you, and couples do well on a trip.",
+  10: "You make a good impression in public, so attraction and work can overlap. Be proud of the person beside you.",
+  11: "Friendship is the way in. Accept invitations, and notice which friend you are always happiest to see.",
+  12: "Your feelings are private for now. A quiet evening with one person suits you better than a party, and old affection may return in your thoughts.",
+};
+
+/** Mercury, for the part about messages and plans. */
+const mercury = {
+  1: "You express yourself clearly, so introduce yourself, apply and speak first.", 2: "Good time to compare prices, send invoices and ask what something really costs.",
+  3: "Your mind is quick and your phone is busy. Write, call and sort out the small things.", 4: "Talk things through at home, and settle the family question that keeps being postponed.",
+  5: "Your ideas are playful. Write, draw or tell a story, and don’t edit yourself too early.", 6: "You are good with details. Clear the inbox, book appointments and fix the process that annoys you.",
+  7: "The important conversations are one to one. Listen as carefully as you speak.", 8: "Read contracts, debts and shared accounts closely. An honest question gets an honest answer.",
+  9: "Study, travel plans and long conversations go well. Ask someone who knows more than you do.", 10: "What you say at work is remembered. Prepare the presentation, and put your proposal in writing.",
+  11: "Friends and groups bring useful news. Share your plans and let people help.", 12: "Think before you speak, and keep a notebook. Some thoughts need to stay private a little longer.",
+};
+
+
+/** Two times of year for the body, by the house the Sun is in. */
+const wellbeing = {
+  12: "sleep, quiet and time alone do more for you than effort. Keep your evenings free and say no to what can wait.",
+  1: "your energy comes back. Begin a new habit, go outdoors more and do something about the way you feel in your own skin.",
+};
+
+const seekers = require("./horoscope-seekers"); // Chiron, the North Node and Lilith
+Object.assign(dayTitle, seekers.dayTitle);
+Object.assign(arrives, seekers.arrives);
+Object.assign(dayUse, seekers.dayUse);
+
+module.exports = { love, drive, work, quietWork, newMoon, fullMoon, tips, angles, dayTitle, arrives, dayUse, turning, venus, mercury, wellbeing };

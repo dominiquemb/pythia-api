@@ -23,6 +23,9 @@ from stellium.returns import ReturnBuilder
 SIGNS = ["Aries", "Taurus", "Gemini", "Cancer", "Leo", "Virgo", "Libra", "Scorpio", "Sagittarius", "Capricorn", "Aquarius", "Pisces"]
 RULERS = ["Mars", "Venus", "Mercury", "Moon", "Sun", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "Saturn", "Jupiter"]
 SLOW = {"Jupiter": swe.JUPITER, "Saturn": swe.SATURN, "Uranus": swe.URANUS, "Neptune": swe.NEPTUNE, "Pluto": swe.PLUTO}
+# The true node, as in Pythia's birth charts, and the mean Black Moon.
+SEEKERS = {"Chiron": swe.CHIRON, "North Node": swe.TRUE_NODE, "Lilith": swe.MEAN_APOG}
+WOBBLE = 25  # days: the true node sways back and forth, so crossings closer together than this count as one
 RETROGRADE = {"Mercury": swe.MERCURY, "Venus": swe.VENUS, "Mars": swe.MARS}
 POINTS = ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "ASC", "MC"]
 ASPECTS = {0: "conjunction", 60: "sextile", 90: "square", 120: "trine", 180: "opposition"}
@@ -70,11 +73,13 @@ def quick(natal, points, period, zone):
 
 def transits(natal, points, days, zone, first, last):
     found = []
-    for planet, body in SLOW.items():
+    for planet, body in {**SLOW, **SEEKERS}.items():
         path = [longitude(body, julian(d, zone)) for d in days]
         # The slowest planets also matter when they reach their own place, a milestone everyone shares by age.
         for point in points + ([planet] if planet not in points else []):
             for angle, name in ASPECTS.items():
+                if angle == 60 and planet in SEEKERS:
+                    continue  # too faint to mention
                 for target in {round((natal[point] + side * angle) % 360, 9) for side in (1, -1)}:
                     off = [wrap(x - target) for x in path]
                     near = [i for i, x in enumerate(off) if abs(x) <= ORB]
@@ -83,7 +88,7 @@ def transits(natal, points, days, zone, first, last):
                     # One transit can come and go up to five times as the planet turns; keep them together.
                     spells = [[near[0], near[0]]]
                     for i in near[1:]:
-                        if i == spells[-1][1] + 1:
+                        if i <= spells[-1][1] + (WOBBLE if planet == "North Node" else 1):
                             spells[-1][1] = i
                         else:
                             spells.append([i, i])
@@ -92,6 +97,8 @@ def transits(natal, points, days, zone, first, last):
                         continue
                     exact = [days[i] if abs(off[i]) < abs(off[i + 1]) else days[i + 1] for i in near
                              if i + 1 < len(off) and off[i] * off[i + 1] <= 0 and abs(off[i] - off[i + 1]) < 5]
+                    if planet == "North Node":
+                        exact = [d for i, d in enumerate(exact) if not i or (d - exact[i - 1]).days > WOBBLE]
                     closest = min((i for i in near if first <= days[i] <= last), key=lambda i: abs(off[i]))
                     found.append({"planet": planet, "point": point, "aspect": name,
                                   "windows": [[str(a), str(b)] for a, b in windows],
@@ -125,7 +132,7 @@ def eclipses(natal, points, zone, first, last, house):
 def places(days, zone, first, last, house):
     """Which part of life each planet moves through, as spells inside the year."""
     result = {}
-    for name, body in {**QUICK, **SLOW}.items():
+    for name, body in {**QUICK, **SLOW, **SEEKERS}.items():
         rows = []
         for d in days:
             if not first <= d <= last:
@@ -136,6 +143,15 @@ def places(days, zone, first, last, house):
                 rows[-1]["end"] = str(d)
             else:
                 rows.append({"sign": sign, "house": house(at), "start": str(d), "end": str(d)})
+        if name == "North Node":  # drop short returns to the sign it is leaving
+            steady = []
+            for i, r in enumerate(rows):
+                brief = (date.fromisoformat(r["end"]) - date.fromisoformat(r["start"])).days < WOBBLE and 0 < i < len(rows) - 1
+                if steady and (brief or steady[-1]["sign"] == r["sign"]):
+                    steady[-1]["end"] = r["end"]
+                else:
+                    steady.append(r)
+            rows = steady
         result[name] = rows
     return result
 
@@ -153,6 +169,8 @@ def main():
     born = datetime.fromisoformat(data["utc"]).replace(tzinfo=timezone.utc)
     chart = ChartBuilder.from_details(born, (float(data["lat"]), float(data["lng"]))).calculate()
     natal = {p: chart.get_object(p).longitude for p in POINTS + ["Uranus", "Neptune", "Pluto"]}
+    at_birth = swe.julday(born.year, born.month, born.day, born.hour + born.minute / 60 + born.second / 3600)
+    natal.update({name: longitude(body, at_birth) for name, body in SEEKERS.items()})
     timed = data.get("timeKnown", True)
     points = POINTS if timed else [p for p in POINTS if p not in ("ASC", "MC", "Moon")]
     rising = int(natal["ASC" if timed else "Sun"] // 30)

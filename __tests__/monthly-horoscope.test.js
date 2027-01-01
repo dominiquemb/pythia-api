@@ -102,7 +102,8 @@ real("every month reads as clean prose for different charts", async () => {
   expect(texts).toHaveLength(16);
   for (const [, text] of texts) {
     expect(text).not.toMatch(/undefined|NaN|null|\[object|\.\.|\. [a-z]|  |,,| ,|\bMC\b|\bASC\b/);
-    expect(text.match(/^## /gm)).toHaveLength(12);
+    expect(text.match(/^## /gm)).toHaveLength(13);
+    expect(text).not.toMatch(/(?<!\b([Tt]he|birth) )North Node/);
     expect(text.match(/^### \w+ \d+ to \d+$/gm)).toHaveLength(4);
     expect(text.split(/\s+/).length).toBeGreaterThan(800);
     const counts = text.split(/(?<=[.?!])\s+/).filter((x) => x.length > 60).reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());

@@ -317,4 +317,11 @@ const quick = {
     Saturn: ["steady effort beats a tough task", "progress feels blocked, so work around it"], ASC: ["you are brave and direct", "you may push, or feel pushed"], MC: ["you can win something at work", "a clash over who decides is possible"],
   },
 };
+// Chiron, the North Node and Lilith have a file of their own.
+const seekers = require("./horoscope-seekers");
+Object.assign(points, seekers.points);
+Object.assign(verbs, seekers.verbs);
+Object.assign(transits, seekers.transits);
+Object.assign(briefs, seekers.briefs);
+
 module.exports = { points, verbs, transits, briefs, quick, houses, rulers, moods, background, retrogrades, glossary };

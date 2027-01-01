@@ -81,20 +81,49 @@ real("2027 matches the published eclipses and retrogrades", async () => {
   expect(new Set(seen).size).toBe(seen.length);
 });
 
+const report = async (utc, lat, lng) => {
+  const person = { timeZone: "Europe/Paris", born: utc.slice(0, 10), utc, lat, lng };
+  const [chart, next] = await Promise.all([calculate({ ...person, year: 2027, quick: "2027" }), calculate({ ...person, year: 2028 })]);
+  return libraryReport("Ana", chart, 2027, next);
+};
+
+test("Chiron, the North Node and Lilith are worded for every point and house", () => {
+  const extra = require("../horoscope-seekers");
+  for (const body of ["Chiron", "North Node", "Lilith"]) {
+    for (let h = 1; h <= 12; h++) expect(extra.places[body][h]).toMatch(/^[a-z].*[^.]$/);
+    for (const point of ["Sun", "Moon", "Mercury", "Venus", "Mars", "Jupiter", "Saturn", "ASC", "MC", body]) for (const kind of ["easy", "hard"]) {
+      expect(library.transits[body][point][kind]).toMatch(/^[A-Z].{60,}\.$/);
+      expect(library.briefs[body][point][kind]).toMatch(/^[a-z].*[^.]$/);
+    }
+  }
+});
+
+real("Chiron, the North Node and Lilith are where the ephemeris puts them", async () => {
+  const chart = await calculate({ year: 2027, timeZone: "UTC", born: "1990-03-14", utc: "1990-03-14T08:25", lat: 48.85, lng: 2.35 });
+  expect(chart.places.Chiron.map((p) => p.sign)).toEqual(["Aries", "Taurus"]);
+  expect(chart.places.Chiron[1].start).toMatch(/^2027-04-1[345]$/);
+  expect(chart.places["North Node"].map((p) => p.sign)).toEqual(["Aquarius"]);
+  expect(chart.places.Lilith.map((p) => p.sign)).toEqual(["Capricorn", "Aquarius"]);
+  for (const body of ["Chiron", "North Node", "Lilith"]) expect(chart.transits.some((t) => t.planet === body)).toBe(true);
+});
+
 const CHARTS = [["1990-03-14T08:25", 48.85, 2.35], ["1946-07-06T11:26", 41.3, -72.9], ["2004-02-29T21:10", -33.9, 151.2], ["1986-11-02T03:40", 64.1, -21.9], ["1971-08-21T16:05", 19.4, -99.1], ["2026-12-31T23:50", 1.3, 103.8]];
 real("horoscopes read as clean prose for very different charts", async () => {
-  const reports = await Promise.all(CHARTS.map(async ([utc, lat, lng]) => libraryReport("Ana", await calculate({ year: 2027, timeZone: "Europe/Paris", born: utc.slice(0, 10), utc, lat, lng }), 2027)));
+  const reports = [];
+  for (let i = 0; i < CHARTS.length; i += 2) reports.push(...await Promise.all(CHARTS.slice(i, i + 2).map((c) => report(...c))));
   for (const text of reports) {
     expect(text).not.toMatch(/undefined|NaN|null|\[object|\.\.|\. [a-z]|  |,,| ,|\bMC\b|\bASC\b/);
-    expect(text.match(/^## /gm)).toHaveLength(11);
+    expect(text.match(/^## /gm)).toHaveLength(15);
+    expect(text).not.toMatch(/(?<!\b([Tt]he|birth) )North Node/);
+    expect(text.split("## Your biggest days")[1].split("\n## ")[0].match(/^### /gm).length).toBeGreaterThanOrEqual(4);
     expect(text.match(/^### (January|February|March|April|May|June|July|August|September|October|November|December): /gm)).toHaveLength(12);
-    expect(text.split(/\s+/).length).toBeGreaterThan(1500);
+    expect(text.split(/\s+/).length).toBeGreaterThan(5000);
     // Wordings take turns, so no longer sentence comes up again and again.
     const counts = text.split(/(?<=[.?!])\s+/).filter((x) => x.length > 60).reduce((m, x) => m.set(x, (m.get(x) || 0) + 1), new Map());
     expect([...counts].filter(([, n]) => n > 1)).toEqual([]);
   }
   expect(new Set(reports).size).toBe(reports.length);
-}, 20000);
+}, 40000);
 
 real("a horoscope is saved for its owner, who alone can see and delete it", async () => {
   const { app, rows, log } = setup();

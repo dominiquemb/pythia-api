@@ -3,9 +3,9 @@ const library = require("./horoscope-interpretations");
 const { hasKnownTime } = require("./synastry-houses");
 const { toInput } = require("./zodiacal-releasing");
 const { isPlus } = require("./plus");
-const { YEARS, createHandler, calculate, prepare, brief, phrase, httpError, capital, list, readTimeZone, birthDate } = require("./horoscope-report");
+const { calculate, prepare, brief, phrase, httpError, capital, list, quickKind } = require("./horoscope-base");
+const { YEARS, createHandler, readTimeZone, birthDate } = require("./horoscope-report");
 
-const quickKind = (t) => (t.aspect === "trine" || (t.aspect === "conjunction" && t.planet !== "Mars") ? "easy" : "hard");
 const POINT = { ASC: "Ascendant", MC: "Midheaven" };
 const names = (t) => {
   const point = POINT[t.point] || t.point;

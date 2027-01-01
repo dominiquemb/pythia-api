@@ -1,116 +1,20 @@
 // Monthly horoscopes, free for everyone with an account. Written from Pythia's own library, never by an AI,
 // and worked out on request, so nothing is stored. Shares its calculation and wording with horoscope-report.js.
 const library = require("./horoscope-interpretations");
-const houseNames = require("./releasing-interpretations.json").houses;
 const { hasKnownTime } = require("./synastry-houses");
 const { createVoice, safeName } = require("./releasing-report");
-const { createHandler, calculate, prepare, dates, brief, own, does, phrase, httpError, capital, list, MONTHS, readTimeZone, birthDate } = require("./horoscope-report");
-const { calendarOf, quickKind } = require("./horoscope-calendar");
+const { calculate, prepare, dates, brief, does, phrase, httpError, capital, list, own, MONTHS, quickKind, articles } = require("./horoscope-base");
+const { createHandler, readTimeZone, birthDate } = require("./horoscope-report");
+const { biggestDays, lookingAhead, seekers, why, isSeeker, quickWeight, shift } = require("./horoscope-details");
+const { calendarOf } = require("./horoscope-calendar");
 const { quick } = library;
 const more = require("./monthly-interpretations");
-
-/** What Venus brings to each house, for the part about love. */
-const venus = {
-  1: "You are easy to like at the moment, and a little care for your appearance goes a long way. Let people come to you.",
-  2: "Affection shows itself in practical ways, such as a good meal, a thoughtful gift or simply being reliable. Enjoy nice things within your budget.",
-  3: "Flirting happens in messages and small conversations. If you are in a relationship, talk more and assume less.",
-  4: "Love is cosiest at home. Cook together, invite someone over, or be gentle with a relative you have been missing.",
-  5: "This is one of the most romantic placements there is. Go on the date, plan the evening, and let yourself enjoy being wanted.",
-  6: "Small kindnesses count for more than big declarations. Someone you see in your daily routine may turn out to be good company.",
-  7: "Relationships are at their sweetest, and it is easier to find the right words. Make peace, make plans or make a proposal.",
-  8: "Closeness goes deeper now. Share something you usually keep to yourself with someone who has earned it.",
-  9: "Love likes a change of scenery. Someone from another place or background may charm you, and couples do well on a trip.",
-  10: "You make a good impression in public, so attraction and work can overlap. Be proud of the person beside you.",
-  11: "Friendship is the way in. Accept invitations, and notice which friend you are always happiest to see.",
-  12: "Your feelings are private for now. A quiet evening with one person suits you better than a party, and old affection may return in your thoughts.",
-};
-
-/** Mercury, for the part about messages and plans. */
-const mercury = {
-  1: "You express yourself clearly, so introduce yourself, apply and speak first.", 2: "Good time to compare prices, send invoices and ask what something really costs.",
-  3: "Your mind is quick and your phone is busy. Write, call and sort out the small things.", 4: "Talk things through at home, and settle the family question that keeps being postponed.",
-  5: "Your ideas are playful. Write, draw or tell a story, and don’t edit yourself too early.", 6: "You are good with details. Clear the inbox, book appointments and fix the process that annoys you.",
-  7: "The important conversations are one to one. Listen as carefully as you speak.", 8: "Read contracts, debts and shared accounts closely. An honest question gets an honest answer.",
-  9: "Study, travel plans and long conversations go well. Ask someone who knows more than you do.", 10: "What you say at work is remembered. Prepare the presentation, and put your proposal in writing.",
-  11: "Friends and groups bring useful news. Share your plans and let people help.", 12: "Think before you speak, and keep a notebook. Some thoughts need to stay private a little longer.",
-};
-
-const POINT_WEIGHT = { Sun: 5, Moon: 5, ASC: 4, Venus: 4, MC: 3.5, Mars: 3, Mercury: 3, Jupiter: 2, Saturn: 2 };
-const PLANET_WEIGHT = { Mars: 1.6, Venus: 1.4, Sun: 1.3, Mercury: 1 };
+const { venus, mercury } = more;
 
 /** Where a planet is during the month, one sentence per house it visits. */
 function visits(chart, planet, first, last, { when }, write, between = " ") {
   const spells = chart.places[planet].filter((s) => s.end >= first && s.start <= last).filter((s, i, all) => !i || s.house !== all[i - 1].house);
   return spells.map((s, i) => (i ? `From ${when.day(s.start)}, ${planet} moves on to ${phrase(s.house)}. ` : `${planet} is ${spells.length > 1 ? "first " : ""}in the part of your chart about ${phrase(s.house)}. `) + write(s.house)).join(between);
-}
-
-const shift = (iso, days) => new Date(Date.parse(`${iso}T00:00:00Z`) + days * 864e5).toISOString().slice(0, 10);
-const daysApart = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
-const quickWeight = (t) => POINT_WEIGHT[t.point] * PLANET_WEIGHT[t.planet] * (t.aspect === "conjunction" ? 1.4 : 1);
-
-/** The two or three days that matter most, always with the best one among them, each explained properly. */
-function biggestDays(chart, inMonth, { when, voice }) {
-  const moons = chart.moons.filter((m) => inMonth(m.date));
-  const all = [
-    ...prepare(chart).flatMap((t) => t.exact.filter(inMonth).map((date) => ({ ...t, date, slow: true, score: 10 + t.weight }))),
-    ...chart.quick.map((t) => ({ ...t, kind: quickKind(t), score: quickWeight(t) })),
-  ].map((t) => ({ ...t, score: t.score + (moons.some((m) => daysApart(m.date, t.date) <= 1) ? 2 : 0) })).sort((a, b) => b.score - a.score);
-  const best = all.find((t) => t.kind === "easy"), chosen = best ? [best] : [];
-  for (const t of all) {
-    if (chosen.length === 3) break;
-    if (chosen.every((c) => daysApart(c.date, t.date) >= 3 && c.point !== t.point && c.planet !== t.planet)) chosen.push(t);
-  }
-  if (!chosen.length) return "No single day stands far above the others this month, so follow the weeks below and choose your own moments.";
-  const days = chosen.sort((a, b) => a.date.localeCompare(b.date)).map((t) => {
-    const i = t.kind === "easy" ? 0 : 1, place = t.point === t.planet ? "the place it held when you were born" : own(t);
-    const a = t.aspect === "opposition" ? "an opposition" : `a ${t.aspect}`, planet = t.planet === "Sun" ? "The Sun" : t.planet;
-    const moon = moons.find((m) => daysApart(m.date, t.date) <= 1);
-    const friend = chart.quick.find((q) => q.planet !== t.planet && q.point !== t.point && quickKind(q) === t.kind && daysApart(q.date, t.date) <= 1);
-    const parts = [
-      t.slow ? voice.vary("bigSlow", [`${planet} makes an exact ${t.aspect} to ${place}, which doesn’t happen often.`, `This is the day ${planet} lines up exactly with ${place}, in ${a}.`, `${planet} and ${place.replace("it held", `${planet} held`)} meet in an exact ${t.aspect}.`])
-        : voice.vary("bigQuick", [`${planet} makes ${a} to ${place}.`, `${planet} reaches ${place}, in ${a}.`]),
-      t.planet === "Sun" && t.point === "Sun" && t.aspect === "conjunction" ? "That makes it your birthday, give or take a day, and the start of your own new year." : "",
-      more.arrives[t.planet][i], more.dayUse[t.point][i],
-      moon ? voice.vary("bigMoon", [`The ${moon.phase} moon is close by as well, so feelings run higher than usual.`, `With the ${moon.phase} moon so near, other people will be feeling it too.`]) : "",
-      friend ? `${friend.planet === "Sun" ? "The Sun" : friend.planet} ${t.kind === "easy" ? "helps too, with a friendly" : "adds to it, with a testing"} contact to ${friend.point === friend.planet ? "its own birth place" : own(friend)} around the same time.` : "",
-      t.slow ? voice.vary("bigSlowTime", ["The effect builds for several days beforehand and stays for a week or more afterwards, so you don’t have to do everything at once.", "You can use the whole week around it, because slow planets don’t hurry.", "If the day itself is full, the days on each side carry the same message."])
-        : voice.vary("bigQuickTime", [`It passes quickly, so plan for the day itself or the one before.`, `The feeling lasts a day or two at most.`, "By the next day or so it has moved on."]),
-    ];
-    return `### ${when.day(t.date)}, ${more.dayTitle[t.point][i]}\n\n${parts.filter(Boolean).join(" ")}`;
-  });
-  return `${best ? `If you remember only one date this month, make it ${when.day(best.date)}.` : "These are days to handle with care, and it helps to know about them in advance."}\n\n${days.join("\n\n")}`;
-}
-
-/** What is building after this month. `next` is the following year's chart, so that autumn and winter can look ahead too. */
-function lookingAhead(chart, next, last, current, { when }) {
-  const charts = [chart, next].filter(Boolean), soon = shift(last, 120), year = shift(last, 365);
-  const paragraphs = [];
-
-  const turns = charts.flatMap((c) => c.retrogrades).filter((r, i, all) => all.findIndex((x) => x.planet === r.planet && x.end === r.end) === i)
-    .filter((r) => r.end > last && r.start <= shift(last, 75)).sort((a, b) => (a.planet === "Mercury") - (b.planet === "Mercury") || a.start.localeCompare(b.start)).slice(0, 2);
-  if (turns.length) paragraphs.push(turns.map((r) => {
-    const [during, after] = more.turning[r.planet];
-    return `${r.start <= last ? `${r.planet} stays retrograde until ${when.day(r.end)}.` : `${r.planet} will be retrograde from ${when.day(r.start)} to ${when.day(r.end)}.`} ${during} Once ${r.planet} moves forward again, ${after}. You will notice it most in ${phrase(r.house)}.`;
-  }).join("\n\n"));
-
-  const known = new Set(current.map((t) => `${t.planet}${t.point}${t.aspect}`)), points = new Set();
-  const coming = charts.flatMap((c) => prepare(c).flatMap((t) => t.exact.filter((d) => d > last && d <= soon).map((date) => ({ ...t, date }))))
-    .filter((t) => !known.has(`${t.planet}${t.point}${t.aspect}`)).sort((a, b) => b.weight - a.weight);
-  const pick = (kind) => { const t = coming.find((x) => x.kind === kind && !points.has(x.point)); if (t) points.add(t.point); return t; };
-  const easy = pick("easy"), hard = pick("hard");
-  const eclipse = charts.flatMap((c) => c.eclipses).find((e) => e.date > last && e.date <= shift(last, 185) && e.kind !== "penumbral");
-  const lines = [
-    eclipse && { date: eclipse.date, text: `The next eclipse worth noting, on ${when.day(eclipse.date)}, turns attention to ${phrase(eclipse.house)}, so tidy up loose ends there before it arrives.` },
-    easy && { date: easy.date, text: `Something good is building for ${when.day(easy.date)}, when ${easy.planet} makes a helpful ${easy.aspect} to ${easy.point === easy.planet ? "its own birth place" : own(easy)}. Around then, ${brief(easy)}.` },
-    hard && { date: hard.date, text: `Leave yourself some room around ${when.day(hard.date)}, when ${hard.planet} makes a more demanding ${hard.aspect} to ${hard.point === hard.planet ? "its own birth place" : own(hard)}. At that point, ${brief(hard)}.` },
-  ].filter(Boolean).sort((a, b) => a.date.localeCompare(b.date));
-  if (lines.length) paragraphs.push(lines.map((l) => l.text).join(" "));
-
-  // The next part of life Jupiter moves on to, ignoring the break between the two calendar years.
-  const path = charts.flatMap((c) => c.places.Jupiter), now = path.filter((s) => s.start <= last).at(-1);
-  const move = path.find((s) => s.start > last && s.start <= year && s.house !== now.house);
-  if (move) paragraphs.push(`Further ahead, Jupiter, the planet of growth, moves on to ${phrase(move.house)} on ${when.day(move.start)}. ${library.houses[move.house].Jupiter}`);
-  return paragraphs.join("\n\n") || "The next few months look calm, with no large change on the way. It is a good time to keep going with what already works.";
 }
 
 /** Money and work: whatever passes through those houses this month, in order of date. */
@@ -170,7 +74,7 @@ function monthlyReport(name, chart, month, nextYear) {
   const inMonth = (date) => date.startsWith(month);
 
   // The slow influences under way this month, strongest first; one that peaks this month comes before one that doesn't.
-  const slow = prepare(chart).map((t) => ({ ...t, now: t.windows.find(([a, b]) => a <= last && b >= first), peaks: t.exact.filter(inMonth) }))
+  const slow = prepare(chart).filter((t) => !isSeeker(t)).map((t) => ({ ...t, now: t.windows.find(([a, b]) => a <= last && b >= first), peaks: t.exact.filter(inMonth) }))
     .filter((t) => t.now).sort((a, b) => b.weight * (b.peaks.length ? 2 : 1) - a.weight * (a.peaks.length ? 2 : 1)).slice(0, 5);
   const mood = slow.reduce((sum, t) => sum + (t.kind === "easy" ? t.weight : -t.weight), 0);
 
@@ -185,18 +89,12 @@ function monthlyReport(name, chart, month, nextYear) {
   const turns = inMonth(chart.birthday);
   glance.push(`${turns ? `On your birthday, ${when.day(chart.birthday)}, the theme of your whole year changes to` : "All of this sits inside the theme of your whole year, which is"} ${phrase(theme.house)}. ${library.rulers[theme.ruler].replace(" is in charge", " looks after that year")}`);
 
-  const why = (t) => {
-    const place = t.point === t.planet ? `the place ${t.planet} held when you were born` : own(t);
-    if (voice.told.has(t.aspect)) return voice.vary("why", [`The astrology behind it is ${t.planet} in ${t.aspect} to ${place}.`, `It comes from a ${t.aspect} between ${t.planet} and ${place}.`]);
-    voice.told.add(t.aspect);
-    return `Astrologers call this ${t.planet} in ${t.aspect} to ${place}, ${more.angles[t.aspect]}.`;
-  };
   const lasting = (t) => {
     const [a, b] = t.now;
     const span = a >= first && b <= last ? when.window([a, b]) : a >= first ? `from ${when.day(a)} until ${when.day(b)}` : b <= last ? `until ${when.day(b)}` : `all month and lasts until ${when.day(b)}`;
     return `This is active ${span}${t.peaks.length ? `. It is strongest around ${list(t.peaks.map(when.day))}` : ""}.`;
   };
-  const shaping = slow.length ? slow.map((t) => `### ${does(t, voice)}\n\n${lasting(t)} ${library.transits[t.planet][t.point][t.kind]} ${why(t)}`).join("\n\n")
+  const shaping = slow.length ? slow.map((t) => `### ${does(t, voice)}\n\n${lasting(t)} ${library.transits[t.planet][t.point][t.kind]} ${why(t, voice)}`).join("\n\n")
     : "No slow planet makes a strong contact with your birth chart this month. The days belong to smaller, quicker influences, which you’ll find week by week below.";
 
   const retro = chart.retrogrades.filter((r) => r.start <= last && r.end >= first)
@@ -230,7 +128,8 @@ function monthlyReport(name, chart, month, nextYear) {
     ...chart.retrogrades.flatMap((r) => [[r.start, "turns retrograde"], [r.end, "turns direct"]].filter(([d]) => inMonth(d)).map(([date, w]) => ({ date, text: `${r.planet} ${w}` }))),
   ].sort((a, b) => a.date.localeCompare(b.date)).map((r) => `- **${when.day(r.date)}:** ${r.text}.`);
 
-  return [
+  const now = (t) => t.windows.find(([a, b]) => a <= last && b >= first);
+  return articles([
     `## ${title} at a glance\n\n${name}, here is your month. ${glance.join(" ")}`,
     `## Your biggest days\n\n${biggestDays(chart, inMonth, ctx)}`,
     `## What is shaping your month\n\n${shaping}`,
@@ -238,12 +137,13 @@ function monthlyReport(name, chart, month, nextYear) {
     `## Energy and drive\n\n${visits(chart, "Mars", first, last, ctx, (h) => `${capital(library.houses[h].Mars)}. ${more.drive[h]}`)}${about("Mars")}`,
     `## Money and work\n\n${moneyAndWork(chart, first, last, ctx)}`,
     `## Messages and plans\n\n${visits(chart, "Mercury", first, last, ctx, (h) => mercury[h])}${about("Mercury")}`,
+    `## Chiron, the North Node and Lilith\n\n${seekers(chart, first, last, ctx, (t) => lasting({ ...t, now: now(t), peaks: t.exact.filter(inMonth) }), 2)}`,
     `## The new and full moons\n\n${moonsOf(chart, inMonth, ctx)}`,
     `## Week by week\n\n${weeks.join("\n\n")}`,
     `## Good days and gentle days\n\n${bestDays(chart, title)}`,
     `## Looking ahead\n\n${lookingAhead(chart, nextYear, last, slow, ctx)}`,
     `## Dates to circle\n\n${circle.join("\n")}\n\nA horoscope describes tendencies and good moments, not fixed events. What you do with them is up to you.`,
-  ].join("\n\n");
+  ].join("\n\n"));
 }
 
 /** This month and the next one, by the reader's own calendar. */
